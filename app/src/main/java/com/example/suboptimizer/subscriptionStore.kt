@@ -1,0 +1,174 @@
+package com.example.suboptimizer
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.util.UUID
+
+// 같은 저장소는 앱 안에서 하나의 DataStore 인스턴스를 사용합니다.
+private val Context.subscriptionDataStore by preferencesDataStore(
+    name = "subscriptions"
+)
+
+enum class BillingCycle {
+    MONTHLY,
+    YEARLY
+}
+
+// amountWon은 선택한 결제 주기 한 번에 실제로 내는 원화 금액입니다.
+// 예: 연간 결제라면 1년치 결제액을 저장합니다.
+data class Subscription(
+    val serviceName: String,
+    val amountWon: Long,
+    val billingCycle: BillingCycle,
+    val nextPaymentDate: LocalDate,
+    val id: String = UUID.randomUUID().toString(),
+    val appPackageName: String? = null
+) {
+    init {
+        require(serviceName.isNotBlank()) {
+            "서비스명을 입력해 주세요."
+        }
+        require(amountWon > 0) {
+            "결제 금액은 0원보다 커야 합니다."
+        }
+        require(id.isNotBlank()) {
+            "구독 식별자가 없습니다."
+        }
+    }
+}
+
+class SubscriptionStore(context: Context) {
+
+    private val dataStore =
+        context.applicationContext.subscriptionDataStore
+
+    private val subscriptionsKey =
+        stringPreferencesKey("subscriptions_json")
+
+    // 저장 내용이 바뀌면 새 목록을 전달합니다.
+    val subscriptions: Flow<List<Subscription>> =
+        dataStore.data.map { preferences ->
+            decode(preferences[subscriptionsKey])
+        }
+
+    suspend fun add(subscription: Subscription) {
+        dataStore.edit { preferences ->
+            val current = decode(preferences[subscriptionsKey])
+
+            require(current.none { it.id == subscription.id }) {
+                "이미 저장된 구독입니다."
+            }
+
+            preferences[subscriptionsKey] =
+                encode(current + subscription)
+        }
+    }
+    suspend fun update(subscription: Subscription) {
+        dataStore.edit { preferences ->
+            val current = decode(preferences[subscriptionsKey])
+
+            require(current.any { it.id == subscription.id }) {
+                "수정할 구독 정보를 찾을 수 없습니다."
+            }
+
+            val updated = current.map { existing ->
+                if (existing.id == subscription.id) {
+                    subscription
+                } else {
+                    existing
+                }
+            }
+
+            preferences[subscriptionsKey] = encode(updated)
+        }
+    }
+
+    suspend fun delete(subscriptionId: String) {
+        dataStore.edit { preferences ->
+            val current = decode(preferences[subscriptionsKey])
+
+            preferences[subscriptionsKey] = encode(
+                current.filterNot { it.id == subscriptionId }
+            )
+        }
+    }
+
+    private fun encode(items: List<Subscription>): String {
+        val array = JSONArray()
+
+        items.forEach { subscription ->
+            val item = JSONObject().apply {
+                put("id", subscription.id)
+                put("serviceName", subscription.serviceName)
+                subscription.appPackageName?.let { packageName ->
+                    put("appPackageName", packageName)
+                }
+                // 금액은 정수 문자열로 보관해 소수점 변환을 피합니다.
+                put("amountWon", subscription.amountWon.toString())
+
+                put("billingCycle", subscription.billingCycle.name)
+                put(
+                    "nextPaymentDate",
+                    subscription.nextPaymentDate.toString()
+                )
+            }
+
+            array.put(item)
+        }
+
+        return JSONObject().apply {
+            put("version", 1)
+            put("items", array)
+        }.toString()
+    }
+
+    private fun decode(raw: String?): List<Subscription> {
+        // 최초 실행처럼 아직 저장된 값이 없을 때만 빈 목록입니다.
+        if (raw == null) return emptyList()
+
+        val root = JSONObject(raw)
+
+        require(root.getInt("version") == 1) {
+            "지원하지 않는 구독 저장 형식입니다."
+        }
+
+        val array = root.getJSONArray("items")
+        val result = mutableListOf<Subscription>()
+
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+
+            val amount = item.getString("amountWon").toLongOrNull()
+                ?: error("저장된 결제 금액을 읽을 수 없습니다.")
+
+            result += Subscription(
+                id = item.getString("id"),
+                serviceName = item.getString("serviceName"),
+                amountWon = amount,
+                billingCycle = BillingCycle.valueOf(
+                    item.getString("billingCycle")
+                ),
+                nextPaymentDate = LocalDate.parse(
+                    item.getString("nextPaymentDate")
+                ),
+                appPackageName = item.optString(
+                    "appPackageName",
+                    ""
+                ).takeIf { it.isNotBlank() }
+            )
+        }
+
+        require(result.map { it.id }.distinct().size == result.size) {
+            "저장된 구독 식별자가 중복되어 있습니다."
+        }
+
+        return result
+    }
+}

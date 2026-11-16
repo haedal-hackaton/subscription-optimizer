@@ -1,0 +1,28 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+# Android Studio 설정 및 Kotlin 캐시
+/.idea/
+/.kotlin/
+
+# 각 모듈의 빌드 결과
+**/build/
+
+# 서명 키와 로컬 비밀 설정
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
