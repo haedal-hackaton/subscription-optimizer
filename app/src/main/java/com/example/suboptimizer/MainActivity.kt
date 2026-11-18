@@ -63,7 +63,13 @@ class MainActivity : ComponentActivity() {
             SubOptimizerTheme {
                 if (showSubscriptions) {
                     SubscriptionScreen(
-                        onBack = { showSubscriptions = false }
+                        onBack = { showSubscriptions = false },
+                        usageList = usageList,
+                        usageAccessAllowed = accessAllowed,
+                        usageLoading = loading,
+                        usageError = errorMessage,
+                        usageQueryTime = queryTime,
+                        onRefreshUsage = { refreshUsage() }
                     )
                     return@SubOptimizerTheme
                 }

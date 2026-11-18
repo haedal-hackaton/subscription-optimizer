@@ -3,6 +3,7 @@ package com.example.suboptimizer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,53 +13,74 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
-import java.util.Locale
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
+import java.util.Locale
+import java.util.UUID
+
 @Composable
 fun SubscriptionScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    usageList: List<AppUsage>,
+    usageAccessAllowed: Boolean,
+    usageLoading: Boolean,
+    usageError: String?,
+    usageQueryTime: String,
+    onRefreshUsage: () -> Unit
 ) {
     val context = LocalContext.current
     val store = remember(context) {
         SubscriptionStore(context.applicationContext)
     }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     var serviceName by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
-    var cycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
     var dateText by remember { mutableStateOf("") }
+    var cycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var selectedPackage by remember { mutableStateOf<String?>(null) }
+    var appMenuExpanded by remember { mutableStateOf(false) }
 
     var subscriptions by remember {
         mutableStateOf<List<Subscription>>(emptyList())
     }
     var loaded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var selectedPackage by remember {
-        mutableStateOf<String?>(null)
-    }
-    var appMenuExpanded by remember { mutableStateOf(false) }
-
-    val appOptions = listOf(
-        "연결하지 않음" to null,
-        "YouTube" to "com.google.android.youtube",
-        "Netflix" to "com.netflix.mediaclient",
-        "TVING" to "net.cj.cjhv.gs.tving",
-        "Spotify" to "com.spotify.music",
-        "ChatGPT" to "com.openai.chatgpt"
-    )
+    var deleting by remember { mutableStateOf(false) }
     var deleteTarget by remember {
         mutableStateOf<Subscription?>(null)
     }
-    var deleting by remember { mutableStateOf(false) }
     var readError by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    val busy = saving || deleting
+
+    val appOptions = remember {
+        listOf<Pair<String, String?>>(
+            "연결하지 않음" to null,
+            "YouTube" to "com.google.android.youtube",
+            "Netflix" to "com.netflix.mediaclient",
+            "TVING" to "net.cj.cjhv.gs.tving",
+            "Spotify" to "com.spotify.music",
+            "ChatGPT" to "com.openai.chatgpt"
+        )
+    }
+
+    fun resetForm() {
+        editingId = null
+        selectedPackage = null
+        serviceName = ""
+        amountText = ""
+        dateText = ""
+        cycle = BillingCycle.MONTHLY
+        appMenuExpanded = false
+    }
 
     LaunchedEffect(store) {
         try {
@@ -71,10 +93,34 @@ fun SubscriptionScreen(
             throw cancelled
         } catch (error: Exception) {
             loaded = false
-            readError = "저장 내용을 읽지 못했습니다: " +
+            readError = "保存 내용을 읽지 못했습니다: " +
                     (error.message ?: "원인 확인 필요")
         }
     }
+
+    val annualTotal = remember(subscriptions) {
+        subscriptions.fold(BigDecimal.ZERO) { total, subscription ->
+            val amount = BigDecimal.valueOf(subscription.amountWon)
+            val annualAmount =
+                if (subscription.billingCycle == BillingCycle.MONTHLY) {
+                    amount.multiply(BigDecimal.valueOf(12L))
+                } else {
+                    amount
+                }
+            total.add(annualAmount)
+        }
+    }
+
+    val monthlyAverage = annualTotal.divide(
+        BigDecimal.valueOf(12L),
+        0,
+        RoundingMode.HALF_UP
+    )
+
+    val moneyFormatter = remember {
+        NumberFormat.getIntegerInstance(Locale.KOREA)
+    }
+
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = {
@@ -86,26 +132,23 @@ fun SubscriptionScreen(
             text = {
                 Text(
                     "'${target.serviceName}' 등록 정보를 삭제할까요?\n\n" +
-                            "앱에 저장한 정보만 삭제하며, 실제 서비스 구독은 해지되지 않습니다."
+                            "앱에 저장한 정보만 삭제합니다. " +
+                            "실제 서비스 구독은 해지되지 않습니다."
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = !deleting,
+                    enabled = !busy,
                     onClick = {
                         deleting = true
-
                         scope.launch {
                             try {
                                 store.delete(target.id)
+
                                 if (editingId == target.id) {
-                                    editingId = null
-                                    selectedPackage = null
-                                    selectedPackage = null
-                                    serviceName = ""
-                                    amountText = ""
-                                    dateText = ""
+                                    resetForm()
                                 }
+
                                 deleteTarget = null
                                 message = "구독 정보를 삭제했습니다."
                             } catch (cancelled: CancellationException) {
@@ -125,7 +168,7 @@ fun SubscriptionScreen(
             },
             dismissButton = {
                 TextButton(
-                    enabled = !deleting,
+                    enabled = !busy,
                     onClick = { deleteTarget = null }
                 ) {
                     Text("취소")
@@ -138,6 +181,7 @@ fun SubscriptionScreen(
         modifier = Modifier.fillMaxSize()
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -147,20 +191,75 @@ fun SubscriptionScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                TextButton(onClick = onBack) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = onBack
+                ) {
                     Text("← 사용량 화면")
                 }
 
                 Text(
-                    if (editingId == null) "구독 등록" else "구독 정보 수정",
+                    "구독 관리",
                     style = MaterialTheme.typography.headlineMedium
                 )
             }
 
             item {
+                OutlinedButton(
+                    enabled = !usageLoading && !busy,
+                    onClick = onRefreshUsage
+                ) {
+                    Text(
+                        if (usageLoading) {
+                            "사용량 조회 중…"
+                        } else {
+                            "사용량 새로고침"
+                        }
+                    )
+                }
+
+                if (!usageAccessAllowed) {
+                    Text(
+                        "사용 기록 접근 권한이 필요합니다. " +
+                                "사용량 화면으로 돌아가 접근 설정을 확인하세요."
+                    )
+                }
+
+                if (usageLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (usageQueryTime.isNotBlank()) {
+                    Text(
+                        text = "사용량 조회 범위\n$usageQueryTime",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                usageError?.let { error ->
+                    Text(
+                        text = "사용량 조회 오류: $error",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            item {
+                HorizontalDivider()
+                Text(
+                    if (editingId == null) {
+                        "구독 등록"
+                    } else {
+                        "구독 정보 수정"
+                    },
+                    style = MaterialTheme.typography.titleLarge
+                )
                 Text(
                     "실제 가입한 구독을 직접 입력하세요. " +
-                            "앱 사용 기록만으로 유료 가입 여부를 판단하지 않습니다."
+                            "앱 사용만으로 유료 가입 여부를 판단하지 않습니다.",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
 
@@ -174,23 +273,24 @@ fun SubscriptionScreen(
                     label = { Text("서비스명") },
                     placeholder = { Text("예: YouTube Premium") },
                     singleLine = true,
-                    enabled = !saving,
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+
             item {
                 Text("사용량을 연결할 앱")
 
                 Box {
                     OutlinedButton(
-                        enabled = !saving && !deleting,
+                        enabled = !busy,
                         onClick = { appMenuExpanded = true }
                     ) {
-                        Text(
-                            appOptions.firstOrNull {
-                                it.second == selectedPackage
-                            }?.first ?: "알 수 없는 연결 앱"
-                        )
+                        val selectedName = appOptions.firstOrNull {
+                            it.second == selectedPackage
+                        }?.first ?: selectedPackage.orEmpty()
+
+                        Text(selectedName)
                     }
 
                     DropdownMenu(
@@ -212,11 +312,12 @@ fun SubscriptionScreen(
                 }
 
                 Text(
-                    "설치 여부나 유료 가입 여부를 확인하는 기능은 아닙니다. " +
-                            "연결한 앱의 사용 시간을 이후에 함께 표시합니다.",
+                    "사용 시간을 연결할 앱을 선택합니다. " +
+                            "설치 여부나 유료 가입 여부를 확인하는 기능은 아닙니다.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+
             item {
                 Text("결제 주기")
 
@@ -230,7 +331,7 @@ fun SubscriptionScreen(
                             message = null
                         },
                         label = { Text("월간") },
-                        enabled = !saving
+                        enabled = !busy
                     )
 
                     FilterChip(
@@ -240,7 +341,7 @@ fun SubscriptionScreen(
                             message = null
                         },
                         label = { Text("연간") },
-                        enabled = !saving
+                        enabled = !busy
                     )
                 }
             }
@@ -262,13 +363,13 @@ fun SubscriptionScreen(
                         )
                     },
                     supportingText = {
-                        Text("실제 결제액을 숫자만 입력하세요. 현재 원화만 지원합니다.")
+                        Text("실제 결제액을 원 단위 정수로 입력하세요.")
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number
                     ),
                     singleLine = true,
-                    enabled = !saving,
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -283,17 +384,17 @@ fun SubscriptionScreen(
                     label = { Text("다음 결제일") },
                     placeholder = { Text("YYYY-MM-DD") },
                     supportingText = {
-                        Text("연도 4자리-월 2자리-일 2자리로 입력하세요.")
+                        Text("예: 2026-12-01")
                     },
                     singleLine = true,
-                    enabled = !saving,
+                    enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
             item {
                 Button(
-                    enabled = loaded && !saving,
+                    enabled = loaded && !busy,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val name = serviceName.trim()
@@ -310,25 +411,27 @@ fun SubscriptionScreen(
                             }
 
                             amount == null || amount <= 0 -> {
-                                message = "결제 금액에 0보다 큰 정수를 입력해 주세요."
+                                message =
+                                    "결제 금액에 0보다 큰 정수를 입력해 주세요."
                             }
 
                             date == null -> {
-                                message = "올바른 날짜를 YYYY-MM-DD 형식으로 입력해 주세요."
+                                message =
+                                    "올바른 날짜를 YYYY-MM-DD 형식으로 입력해 주세요."
                             }
 
                             else -> {
+                                val isEditing = editingId != null
+
                                 val subscription = Subscription(
                                     serviceName = name,
                                     amountWon = amount,
                                     billingCycle = cycle,
                                     nextPaymentDate = date,
                                     id = editingId
-                                        ?: java.util.UUID.randomUUID().toString(),
+                                        ?: UUID.randomUUID().toString(),
                                     appPackageName = selectedPackage
                                 )
-
-                                val isEditing = editingId != null
 
                                 saving = true
                                 message = null
@@ -341,11 +444,7 @@ fun SubscriptionScreen(
                                             store.add(subscription)
                                         }
 
-                                        editingId = null
-                                        selectedPackage = null
-                                        serviceName = ""
-                                        amountText = ""
-                                        dateText = ""
+                                        resetForm()
 
                                         message = if (isEditing) {
                                             "구독 정보를 수정했습니다."
@@ -373,6 +472,18 @@ fun SubscriptionScreen(
                         }
                     )
                 }
+
+                if (editingId != null) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            resetForm()
+                            message = null
+                        }
+                    ) {
+                        Text("수정 취소")
+                    }
+                }
             }
 
             message?.let { text ->
@@ -396,55 +507,10 @@ fun SubscriptionScreen(
                 }
             }
 
-            item {
-                if (editingId != null) {
-                    OutlinedButton(
-                        enabled = !saving,
-                        onClick = {
-                            editingId = null
-                            serviceName = ""
-                            amountText = ""
-                            dateText = ""
-                            message = null
-                        }
-                    ) {
-                        Text("수정 취소")
-                    }
-                }
-                HorizontalDivider()
-                if (loaded) {
-                    val annualTotal = subscriptions.fold(
-                        BigDecimal.ZERO
-                    ) { total, subscription ->
-                        val amount = BigDecimal.valueOf(
-                            subscription.amountWon
-                        )
-
-                        val annualAmount =
-                            if (subscription.billingCycle == BillingCycle.MONTHLY) {
-                                amount.multiply(BigDecimal.valueOf(12))
-                            } else {
-                                amount
-                            }
-
-                        total.add(annualAmount)
-                    }
-
-                    // 합산을 먼저 하고, 화면 표시 단계에서만 원 단위 반올림합니다.
-                    val monthlyAverage = annualTotal.divide(
-                        BigDecimal.valueOf(12),
-                        0,
-                        RoundingMode.HALF_UP
-                    )
-
-                    val formatter = NumberFormat.getIntegerInstance(
-                        Locale.KOREA
-                    )
-
+            if (loaded) {
+                item {
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -454,26 +520,26 @@ fun SubscriptionScreen(
                                 "등록한 구독 비용 합계",
                                 style = MaterialTheme.typography.titleMedium
                             )
-
                             Text(
                                 "월평균 비용: " +
-                                        "${formatter.format(monthlyAverage)}원"
+                                        "${moneyFormatter.format(monthlyAverage)}원"
                             )
-
                             Text(
                                 "연간 환산 비용: " +
-                                        "${formatter.format(annualTotal)}원"
+                                        "${moneyFormatter.format(annualTotal)}원"
                             )
-
                             Text(
                                 "현재 등록 금액이 유지된다고 가정한 환산액입니다. " +
-                                        "월평균은 실제 매달 청구되는 금액과 다를 수 있으며, " +
-                                        "원 단위로 반올림합니다.",
+                                        "월평균은 실제 월별 청구액과 다를 수 있으며, " +
+                                        "합산 후 원 단위로 반올림합니다.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
                 }
+            }
+
+            item {
                 Text(
                     "등록한 구독 ${subscriptions.size}개",
                     style = MaterialTheme.typography.titleLarge
@@ -495,7 +561,7 @@ fun SubscriptionScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             subscription.serviceName,
@@ -511,28 +577,84 @@ fun SubscriptionScreen(
 
                         Text(
                             "$cycleLabel 결제 · " +
-                                    "${subscription.amountWon}원 / 회"
+                                    "${moneyFormatter.format(subscription.amountWon)}원 / 회"
                         )
-                        val linkedAppName =
-                            appOptions.firstOrNull {
-                                it.second == subscription.appPackageName
-                            }?.first ?: subscription.appPackageName.orEmpty()
+
+                        val linkedPackage = subscription.appPackageName
+
+                        val linkedAppName = appOptions.firstOrNull {
+                            it.second == linkedPackage
+                        }?.first ?: linkedPackage.orEmpty()
 
                         Text("연결 앱: $linkedAppName")
+
+                        val matchedUsage = usageList.firstOrNull {
+                            it.packageName == linkedPackage
+                        }
+
+                        val usageText = when {
+                            linkedPackage.isNullOrBlank() -> {
+                                "사용량: 앱 연결 안 됨"
+                            }
+
+                            !usageAccessAllowed -> {
+                                "사용량: 사용 기록 접근 권한 필요"
+                            }
+
+                            usageLoading -> {
+                                "사용량: 조회 중…"
+                            }
+
+                            usageError != null -> {
+                                "사용량: 조회 실패"
+                            }
+
+                            usageQueryTime.isBlank() -> {
+                                "사용량: 아직 조회하지 않음"
+                            }
+
+                            matchedUsage == null -> {
+                                "사용량: 오늘 조회된 전면 사용 기록 없음"
+                            }
+
+                            else -> {
+                                val seconds =
+                                    matchedUsage.milliseconds / 1000
+
+                                "오늘 전면 사용 시간: " +
+                                        "${seconds / 3600}시간 " +
+                                        "${seconds % 3600 / 60}분 " +
+                                        "${seconds % 60}초"
+                            }
+                        }
+
+                        Text(
+                            text = usageText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
                         Text(
                             "다음 결제일: ${subscription.nextPaymentDate}"
                         )
+
                         val daysUntilPayment = ChronoUnit.DAYS.between(
                             LocalDate.now(),
                             subscription.nextPaymentDate
                         )
 
                         val paymentStatus = when {
-                            daysUntilPayment == 0L -> "오늘 결제 예정"
-                            daysUntilPayment > 0L ->
+                            daysUntilPayment == 0L -> {
+                                "오늘 결제 예정"
+                            }
+
+                            daysUntilPayment > 0L -> {
                                 "${daysUntilPayment}일 후 결제 예정"
-                            else ->
-                                "등록된 결제일이 ${-daysUntilPayment}일 지났습니다."
+                            }
+
+                            else -> {
+                                "등록된 결제일이 " +
+                                        "${-daysUntilPayment}일 지났습니다."
+                            }
                         }
 
                         Text(
@@ -543,8 +665,9 @@ fun SubscriptionScreen(
                                 MaterialTheme.colorScheme.onSurface
                             }
                         )
+
                         TextButton(
-                            enabled = loaded && !saving && !deleting,
+                            enabled = loaded && !busy,
                             onClick = {
                                 editingId = subscription.id
                                 selectedPackage = subscription.appPackageName
@@ -552,13 +675,18 @@ fun SubscriptionScreen(
                                 amountText = subscription.amountWon.toString()
                                 cycle = subscription.billingCycle
                                 dateText = subscription.nextPaymentDate.toString()
-                                message = "위쪽 입력란에서 수정한 뒤 저장하세요."
+                                message = null
+
+                                scope.launch {
+                                    listState.animateScrollToItem(0)
+                                }
                             }
                         ) {
                             Text("수정")
                         }
+
                         TextButton(
-                            enabled = loaded && !saving && !deleting,
+                            enabled = loaded && !busy,
                             onClick = {
                                 deleteTarget = subscription
                             }
@@ -570,6 +698,17 @@ fun SubscriptionScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                Text(
+                    "사용 시간은 연결 앱의 Android 전면 사용 기록입니다. " +
+                            "유료 가입 여부, 백그라운드 재생, 서비스 계정 전체 " +
+                            "이용량을 의미하지 않습니다. " +
+                            "조회된 기록이 없다는 이유만으로 미사용이라고 " +
+                            "판단하지 않습니다.",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
