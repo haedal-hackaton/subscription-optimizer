@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -72,6 +73,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SubOptimizerTheme {
+                var showMobilePlan by rememberSaveable { mutableStateOf(false) }
+                if (showMobilePlan) {
+                    MobilePlanScreen(onBack = { showMobilePlan = false })
+                    return@SubOptimizerTheme
+                }
                 val currentUsage = usageState
                 val snapshot = (currentUsage as? UsageQueryState.Available)?.snapshot
                 val loading = currentUsage == UsageQueryState.Loading
@@ -125,6 +131,9 @@ class MainActivity : ComponentActivity() {
                                 onClick = { showSubscriptions = true }
                             ) {
                                 Text("구독 관리")
+                            }
+                            OutlinedButton(onClick = { showMobilePlan = true }) {
+                                Text("통신사·요금제")
                             }
                             OutlinedButton(
                                 onClick = {
