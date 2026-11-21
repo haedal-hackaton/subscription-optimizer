@@ -29,6 +29,11 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import android.Manifest
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 data class AppUsage(
     val name: String,
@@ -54,6 +59,23 @@ class MainActivity : ComponentActivity() {
     private var errorMessage by mutableStateOf<String?>(null)
     private var queryTime by mutableStateOf("")
     private var refreshJob: Job? = null
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            val message = if (granted) {
+                "알림 권한이 허용되었습니다."
+            } else {
+                "알림 권한이 허용되지 않았습니다."
+            }
+
+            Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +129,68 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Text("구독 관리")
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    PaymentReminder.createChannel(
+                                        this@MainActivity
+                                    )
+
+                                    if (
+                                        Build.VERSION.SDK_INT >=
+                                        Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(
+                                            this@MainActivity,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    } else {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "알림 테스트 버튼으로 표시 여부를 확인하세요.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            ) {
+                                Text("알림 권한 요청")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val result =
+                                        PaymentReminder.showTestNotification(
+                                            this@MainActivity
+                                        )
+
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        result,
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            ) {
+                                Text("테스트 알림 보내기")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    schedulePaymentReminderTest(
+                                        this@MainActivity
+                                    )
+
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "1분 뒤 테스트를 예약했습니다. 홈으로 이동하세요.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            ) {
+                                Text("1분 뒤 백그라운드 알림 테스트")
+                            }
+
                             Button(onClick = { openUsageSettings() }) {
                                 Text("사용 기록 접근 설정")
                             }
