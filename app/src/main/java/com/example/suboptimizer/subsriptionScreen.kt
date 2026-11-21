@@ -23,13 +23,9 @@ import java.util.Locale
 import java.util.UUID
 
 @Composable
-fun SubscriptionScreen(
+internal fun SubscriptionScreen(
     onBack: () -> Unit,
-    usageList: List<AppUsage>,
-    usageAccessAllowed: Boolean,
-    usageLoading: Boolean,
-    usageError: String?,
-    usageQueryTime: String,
+    usageState: UsageQueryState,
     onRefreshUsage: () -> Unit
 ) {
     val context = LocalContext.current
@@ -38,6 +34,7 @@ fun SubscriptionScreen(
     }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val usageLoading = usageState == UsageQueryState.Loading
 
     var serviceName by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
@@ -218,31 +215,29 @@ fun SubscriptionScreen(
                     )
                 }
 
-                if (!usageAccessAllowed) {
-                    Text(
+                when (usageState) {
+                    UsageQueryState.AccessDenied -> Text(
                         "사용 기록 접근 권한이 필요합니다. " +
-                                "사용량 화면으로 돌아가 접근 설정을 확인하세요."
+                            "사용량 화면으로 돌아가 접근 설정을 확인하세요."
                     )
-                }
-
-                if (usageLoading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (usageQueryTime.isNotBlank()) {
-                    Text(
-                        text = "사용량 조회 범위\n$usageQueryTime",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                usageError?.let { error ->
-                    Text(
-                        text = "사용량 조회 오류: $error",
+                    UsageQueryState.Loading ->
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    is UsageQueryState.Failed -> Text(
+                        text = "사용량 조회 실패: ${usageState.message}",
                         color = MaterialTheme.colorScheme.error
                     )
+                    is UsageQueryState.Available -> {
+                        val window = usageState.snapshot.window
+                        Text(
+                            text = "최근 7일 조회 범위 (${window.zone.id})\n${window.formatRange(window.startMillis)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "오늘은 자정부터 조회 시점까지의 부분 데이터입니다. " +
+                                "Android의 이벤트 보관 기간과 기록 누락으로 일부 날짜를 확인하지 못할 수 있습니다.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 
@@ -444,6 +439,7 @@ fun SubscriptionScreen(
                                             store.add(subscription)
                                         }
 
+                                        checkRegisteredPaymentReminders(context)
                                         resetForm()
 
                                         message = if (isEditing) {
@@ -588,50 +584,11 @@ fun SubscriptionScreen(
 
                         Text("연결 앱: $linkedAppName")
 
-                        val matchedUsage = usageList.firstOrNull {
-                            it.packageName == linkedPackage
+                        if (linkedPackage.isNullOrBlank()) {
+                            Text("사용량: 앱 연결 안 됨")
+                        } else {
+                            LinkedAppUsage(linkedPackage, usageState)
                         }
-
-                        val usageText = when {
-                            linkedPackage.isNullOrBlank() -> {
-                                "사용량: 앱 연결 안 됨"
-                            }
-
-                            !usageAccessAllowed -> {
-                                "사용량: 사용 기록 접근 권한 필요"
-                            }
-
-                            usageLoading -> {
-                                "사용량: 조회 중…"
-                            }
-
-                            usageError != null -> {
-                                "사용량: 조회 실패"
-                            }
-
-                            usageQueryTime.isBlank() -> {
-                                "사용량: 아직 조회하지 않음"
-                            }
-
-                            matchedUsage == null -> {
-                                "사용량: 오늘 조회된 전면 사용 기록 없음"
-                            }
-
-                            else -> {
-                                val seconds =
-                                    matchedUsage.milliseconds / 1000
-
-                                "오늘 전면 사용 시간: " +
-                                        "${seconds / 3600}시간 " +
-                                        "${seconds % 3600 / 60}분 " +
-                                        "${seconds % 60}초"
-                            }
-                        }
-
-                        Text(
-                            text = usageText,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
 
                         Text(
                             "다음 결제일: ${subscription.nextPaymentDate}"
@@ -709,6 +666,38 @@ fun SubscriptionScreen(
                             "판단하지 않습니다.",
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedAppUsage(packageName: String, usageState: UsageQueryState) {
+    when (usageState) {
+        UsageQueryState.AccessDenied -> Text("사용량: 사용 기록 접근 권한 필요")
+        UsageQueryState.Loading -> Text("사용량: 조회 중…")
+        is UsageQueryState.Failed -> Text("사용량: 조회 실패")
+        is UsageQueryState.Available -> {
+            val snapshot = usageState.snapshot
+            val dates = snapshot.window.dates
+            val daily = snapshot.dailyByPackage[packageName]
+            Text(
+                if (daily == null) "최근 7일 전면 사용 합계: 조회된 기록 없음"
+                else "최근 7일 전면 사용 합계 (조회 기록 기준): ${formatUsageDuration(daily.sum())}"
+            )
+            for ((index, date) in dates.withIndex()) {
+                val dayLabel = if (index == dates.lastIndex) "$date (오늘 · 부분)" else date.toString()
+                val duration = daily?.get(index)?.takeIf { it > 0L }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(dayLabel, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        duration?.let(::formatUsageDuration) ?: "조회된 기록 없음",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }
