@@ -33,6 +33,7 @@ import android.Manifest
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 data class AppUsage(
@@ -59,11 +60,13 @@ class MainActivity : ComponentActivity() {
     private var errorMessage by mutableStateOf<String?>(null)
     private var queryTime by mutableStateOf("")
     private var refreshJob: Job? = null
+    private var reminderBlockedReason by mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
+            refreshPaymentReminders()
             val message = if (granted) {
                 "알림 권한이 허용되었습니다."
             } else {
@@ -80,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ensureRegisteredPaymentReminderSchedule(this)
 
         setContent {
             SubOptimizerTheme {
@@ -121,6 +125,21 @@ class MainActivity : ComponentActivity() {
                                     "사용 기록 접근: 허용되지 않음"
                                 }
                             )
+                        }
+
+                        item {
+                            Text(
+                                "등록한 결제일 3일 전·1일 전·당일에 안내합니다. " +
+                                    "실제 청구 여부는 확인하지 않습니다. " +
+                                    "Android의 백그라운드 실행 제한으로 알림이 늦거나 누락될 수 있습니다. " +
+                                    "안내일이 지나면 해당 알림은 건너뜁니다."
+                            )
+                            reminderBlockedReason?.let { reason ->
+                                Text(reason)
+                                OutlinedButton(onClick = { openReminderSettings() }) {
+                                    Text("결제 안내 알림 설정")
+                                }
+                            }
                         }
 
                         item {
@@ -312,7 +331,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshPaymentReminders()
         refreshUsage()
+    }
+
+    private fun refreshPaymentReminders() {
+        PaymentReminder.createChannel(this)
+        reminderBlockedReason = PaymentReminder.blockedReason(this)
+        if (reminderBlockedReason == null) checkRegisteredPaymentReminders(this)
+    }
+
+    private fun openReminderSettings() {
+        val intent = if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, PaymentReminder.CHANNEL_ID)
+        } else {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        }
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "기기 설정에서 SubOptimizer 알림을 확인해 주세요.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun hasUsageAccess(): Boolean {

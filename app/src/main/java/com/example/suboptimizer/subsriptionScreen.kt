@@ -444,6 +444,7 @@ fun SubscriptionScreen(
                                             store.add(subscription)
                                         }
 
+                                        checkRegisteredPaymentReminders(context)
                                         resetForm()
 
                                         message = if (isEditing) {

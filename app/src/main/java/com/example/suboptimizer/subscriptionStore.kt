@@ -1,11 +1,18 @@
 package com.example.suboptimizer
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -15,6 +22,9 @@ import java.util.UUID
 private val Context.subscriptionDataStore by preferencesDataStore(
     name = "subscriptions"
 )
+
+// Serialize subscription edits with claiming and posting reminders in this process.
+private val subscriptionMutationMutex = Mutex()
 
 enum class BillingCycle {
     MONTHLY,
@@ -44,21 +54,24 @@ data class Subscription(
     }
 }
 
-class SubscriptionStore(context: Context) {
-
-    private val dataStore =
-        context.applicationContext.subscriptionDataStore
+class SubscriptionStore internal constructor(
+    private val dataStore: DataStore<Preferences>
+) {
+    constructor(context: Context) : this(context.applicationContext.subscriptionDataStore)
 
     private val subscriptionsKey =
         stringPreferencesKey("subscriptions_json")
 
+    private val deliveredRemindersKey = stringSetPreferencesKey("delivered_payment_reminders")
+
     // 저장 내용이 바뀌면 새 목록을 전달합니다.
     val subscriptions: Flow<List<Subscription>> =
-        dataStore.data.map { preferences ->
-            decode(preferences[subscriptionsKey])
-        }
+        dataStore.data
+            .map { preferences -> preferences[subscriptionsKey] }
+            .distinctUntilChanged()
+            .map(::decode)
 
-    suspend fun add(subscription: Subscription) {
+    suspend fun add(subscription: Subscription): Unit = subscriptionMutationMutex.withLock {
         dataStore.edit { preferences ->
             val current = decode(preferences[subscriptionsKey])
 
@@ -70,7 +83,8 @@ class SubscriptionStore(context: Context) {
                 encode(current + subscription)
         }
     }
-    suspend fun update(subscription: Subscription) {
+
+    suspend fun update(subscription: Subscription): Unit = subscriptionMutationMutex.withLock {
         dataStore.edit { preferences ->
             val current = decode(preferences[subscriptionsKey])
 
@@ -90,13 +104,37 @@ class SubscriptionStore(context: Context) {
         }
     }
 
-    suspend fun delete(subscriptionId: String) {
+    suspend fun delete(subscriptionId: String): Unit = subscriptionMutationMutex.withLock {
         dataStore.edit { preferences ->
             val current = decode(preferences[subscriptionsKey])
 
             preferences[subscriptionsKey] = encode(
                 current.filterNot { it.id == subscriptionId }
             )
+        }
+    }
+
+    internal suspend fun deliverDueReminders(
+        today: () -> LocalDate = { LocalDate.now() },
+        post: (RegisteredPaymentReminder) -> Boolean
+    ) = subscriptionMutationMutex.withLock {
+        val preferences = dataStore.data.first()
+        val subscriptions = decode(preferences[subscriptionsKey])
+        val delivered = preferences[deliveredRemindersKey].orEmpty()
+
+        for (subscription in subscriptions) {
+            val selectedDate = today()
+            val reminder = duePaymentReminder(subscription, selectedDate, delivered) ?: continue
+
+            // Persist before posting so a worker restart cannot send the same alert again.
+            dataStore.edit { current ->
+                current[deliveredRemindersKey] = current[deliveredRemindersKey].orEmpty() + reminder.key
+            }
+            if (today() != selectedDate || !post(reminder)) {
+                dataStore.edit { current ->
+                    current[deliveredRemindersKey] = current[deliveredRemindersKey].orEmpty() - reminder.key
+                }
+            }
         }
     }
 
