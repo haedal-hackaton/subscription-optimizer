@@ -39,7 +39,8 @@ data class Subscription(
     val billingCycle: BillingCycle,
     val nextPaymentDate: LocalDate,
     val id: String = UUID.randomUUID().toString(),
-    val appPackageName: String? = null
+    val appPackageName: String? = null,
+    val catalogServiceId: String? = null
 ) {
     init {
         require(serviceName.isNotBlank()) {
@@ -145,6 +146,7 @@ class SubscriptionStore internal constructor(
             val item = JSONObject().apply {
                 put("id", subscription.id)
                 put("serviceName", subscription.serviceName)
+                subscription.catalogServiceId?.let { put("catalogServiceId", it) }
                 subscription.appPackageName?.let { packageName ->
                     put("appPackageName", packageName)
                 }
@@ -199,7 +201,8 @@ class SubscriptionStore internal constructor(
                 appPackageName = item.optString(
                     "appPackageName",
                     ""
-                ).takeIf { it.isNotBlank() }
+                ).takeIf { it.isNotBlank() },
+                catalogServiceId = item.optString("catalogServiceId", "").takeIf { it.isNotBlank() }
             )
         }
 

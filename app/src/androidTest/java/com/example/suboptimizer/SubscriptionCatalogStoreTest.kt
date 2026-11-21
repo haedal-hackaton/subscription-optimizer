@@ -1,0 +1,70 @@
+package com.example.suboptimizer
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SubscriptionCatalogStoreTest {
+    @Test
+    fun preservesLegacyCustomEntriesAndRestoresSelectedCatalogId() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("subscription-catalog", ".preferences_pb", context.cacheDir)
+        val job = Job()
+        val reopenedJob = Job()
+        fun openStore(scopeJob: Job) = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + scopeJob),
+            produceFile = { file }
+        )
+        try {
+            val dataStore = openStore(job)
+            val legacyKey = stringPreferencesKey("subscriptions_json")
+            dataStore.edit {
+                it[legacyKey] = """
+                    {"version":1,"items":[
+                      {"id":"legacy-1","serviceName":"iCloud+","amountWon":"3300","billingCycle":"MONTHLY","nextPaymentDate":"2027-01-01"},
+                      {"id":"legacy-2","serviceName":"Google One","amountWon":"23900","billingCycle":"YEARLY","nextPaymentDate":"2027-02-01","appPackageName":"com.example.legacy"},
+                      {"id":"legacy-3","serviceName":"YouTube Premium","amountWon":"14900","billingCycle":"MONTHLY","nextPaymentDate":"2027-03-01","appPackageName":"com.google.android.youtube"}
+                    ]}
+                """.trimIndent()
+            }
+            val store = SubscriptionStore(dataStore)
+            val legacy = listOf(
+                Subscription("iCloud+", 3300, BillingCycle.MONTHLY, LocalDate.of(2027, 1, 1), id = "legacy-1"),
+                Subscription(
+                    "Google One", 23900, BillingCycle.YEARLY, LocalDate.of(2027, 2, 1),
+                    id = "legacy-2", appPackageName = "com.example.legacy"
+                ),
+                Subscription(
+                    "YouTube Premium", 14900, BillingCycle.MONTHLY, LocalDate.of(2027, 3, 1),
+                    id = "legacy-3", appPackageName = "com.google.android.youtube"
+                )
+            )
+            assertEquals(legacy, store.subscriptions.first())
+
+            val selected = legacy.last().copy(catalogServiceId = CatalogService.YOUTUBE_PREMIUM.id)
+            store.update(selected)
+            job.cancelAndJoin()
+            val reopened = SubscriptionStore(openStore(reopenedJob))
+            assertEquals(legacy.dropLast(1) + selected, reopened.subscriptions.first())
+        } finally {
+            job.cancelAndJoin()
+            reopenedJob.cancelAndJoin()
+            file.delete()
+        }
+        Unit
+    }
+}

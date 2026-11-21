@@ -29,17 +29,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun subscriptionCandidate(packageName: String): String? {
-    return when (packageName) {
-        "com.google.android.youtube" -> "YouTube"
-        "com.netflix.mediaclient" -> "Netflix"
-        "net.cj.cjhv.gs.tving" -> "TVING"
-        "com.spotify.music" -> "Spotify"
-        "com.openai.chatgpt" -> "ChatGPT"
-        else -> null
-    }
-}
-
 class MainActivity : ComponentActivity() {
     private var showSubscriptions by mutableStateOf(false)
     private var usageState by mutableStateOf<UsageQueryState>(UsageQueryState.Loading)
@@ -267,11 +256,11 @@ class MainActivity : ComponentActivity() {
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     val candidate =
-                                        subscriptionCandidate(app.packageName)
+                                        CatalogService.forPackage(app.packageName)
 
                                     if (candidate != null) {
                                         Text(
-                                            text = "구독 서비스 후보 · $candidate",
+                                            text = "지원 서비스 관련 앱 · ${candidate.displayName}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )

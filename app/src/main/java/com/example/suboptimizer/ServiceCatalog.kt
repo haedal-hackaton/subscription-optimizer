@@ -1,0 +1,49 @@
+package com.example.suboptimizer
+
+private const val FOREGROUND_USAGE = "연결한 Android 앱의 전면 사용 시간을 표시합니다."
+private const val SHOPPING_LIMIT = "주문·적립 분석은 아직 지원하지 않습니다."
+
+internal data class CatalogApp(val displayName: String, val packageName: String)
+
+internal enum class CatalogService(
+    val id: String,
+    val displayName: String,
+    val usageGuide: String,
+    val app: CatalogApp? = null
+) {
+    YOUTUBE_PREMIUM(
+        "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
+        CatalogApp("YouTube", "com.google.android.youtube")
+    ),
+    NETFLIX(
+        "netflix", "Netflix", FOREGROUND_USAGE,
+        CatalogApp("Netflix", "com.netflix.mediaclient")
+    ),
+    TVING(
+        "tving", "TVING", FOREGROUND_USAGE,
+        CatalogApp("TVING", "net.cj.cjhv.gs.tving")
+    ),
+    SPOTIFY(
+        "spotify", "Spotify",
+        "연결한 Android 앱의 전면 사용 시간만 표시합니다. 청취 시간·공식 계정 연동은 아직 지원하지 않습니다.",
+        CatalogApp("Spotify", "com.spotify.music")
+    ),
+    COUPANG_WOW("coupang_wow", "쿠팡 와우", SHOPPING_LIMIT),
+    NAVER_PLUS("naver_plus", "네이버플러스", SHOPPING_LIMIT),
+    CHATGPT(
+        "chatgpt", "ChatGPT", FOREGROUND_USAGE,
+        CatalogApp("ChatGPT", "com.openai.chatgpt")
+    ),
+    MICROSOFT_365(
+        "microsoft_365", "Microsoft 365", "저장공간·라이선스 이용 분석은 아직 지원하지 않습니다."
+    );
+
+    companion object {
+        val apps = entries.mapNotNull { it.app }
+
+        fun fromId(id: String?): CatalogService? = entries.firstOrNull { it.id == id }
+
+        fun forPackage(packageName: String): CatalogService? =
+            entries.firstOrNull { it.app?.packageName == packageName }
+    }
+}

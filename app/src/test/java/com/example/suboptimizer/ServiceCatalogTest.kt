@@ -1,0 +1,39 @@
+package com.example.suboptimizer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ServiceCatalogTest {
+    @Test
+    fun containsExactlyTheOfficialServicesWithUniqueStableIds() {
+        assertEquals(
+            listOf("YouTube Premium", "Netflix", "TVING", "Spotify",
+                "쿠팡 와우", "네이버플러스", "ChatGPT", "Microsoft 365"),
+            CatalogService.entries.map { it.displayName }
+        )
+        assertEquals(CatalogService.entries.size, CatalogService.entries.map { it.id }.toSet().size)
+        for (service in CatalogService.entries) {
+            assertEquals(service, CatalogService.fromId(service.id))
+        }
+        assertNull(CatalogService.fromId(null))
+        assertNull(CatalogService.fromId("google_one"))
+        assertNull(CatalogService.fromId("icloud_plus"))
+    }
+
+    @Test
+    fun mapsOnlySupportedForegroundAppsAndListsUnsupportedMetrics() {
+        assertEquals(
+            setOf("com.google.android.youtube", "com.netflix.mediaclient", "net.cj.cjhv.gs.tving",
+                "com.spotify.music", "com.openai.chatgpt"),
+            CatalogService.entries.mapNotNull { it.app?.packageName }.toSet()
+        )
+        assertEquals(CatalogService.SPOTIFY, CatalogService.forPackage("com.spotify.music"))
+        assertNull(CatalogService.forPackage("com.google.android.apps.subscriptions.red"))
+        assertTrue(CatalogService.SPOTIFY.usageGuide.contains("청취 시간·공식 계정 연동"))
+        assertTrue(CatalogService.COUPANG_WOW.usageGuide.contains("주문·적립"))
+        assertTrue(CatalogService.NAVER_PLUS.usageGuide.contains("주문·적립"))
+        assertTrue(CatalogService.MICROSOFT_365.usageGuide.contains("저장공간·라이선스"))
+    }
+}

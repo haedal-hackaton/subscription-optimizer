@@ -37,6 +37,8 @@ internal fun SubscriptionScreen(
     val usageLoading = usageState == UsageQueryState.Loading
 
     var serviceName by remember { mutableStateOf("") }
+    var selectedServiceId by remember { mutableStateOf<String?>(null) }
+    var serviceMenuExpanded by remember { mutableStateOf(false) }
     var amountText by remember { mutableStateOf("") }
     var dateText by remember { mutableStateOf("") }
     var cycle by remember { mutableStateOf(BillingCycle.MONTHLY) }
@@ -58,19 +60,15 @@ internal fun SubscriptionScreen(
 
     val busy = saving || deleting
 
+    val selectedService = CatalogService.fromId(selectedServiceId)
     val appOptions = remember {
-        listOf<Pair<String, String?>>(
-            "연결하지 않음" to null,
-            "YouTube" to "com.google.android.youtube",
-            "Netflix" to "com.netflix.mediaclient",
-            "TVING" to "net.cj.cjhv.gs.tving",
-            "Spotify" to "com.spotify.music",
-            "ChatGPT" to "com.openai.chatgpt"
-        )
+        listOf("연결하지 않음" to null) + CatalogService.apps.map { it.displayName to it.packageName }
     }
 
     fun resetForm() {
         editingId = null
+        selectedServiceId = null
+        serviceMenuExpanded = false
         selectedPackage = null
         serviceName = ""
         amountText = ""
@@ -259,18 +257,51 @@ internal fun SubscriptionScreen(
             }
 
             item {
-                OutlinedTextField(
-                    value = serviceName,
-                    onValueChange = {
-                        serviceName = it
-                        message = null
-                    },
-                    label = { Text("서비스명") },
-                    placeholder = { Text("예: YouTube Premium") },
-                    singleLine = true,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("서비스")
+                Box {
+                    OutlinedButton(enabled = !busy, onClick = { serviceMenuExpanded = true }) {
+                        Text(selectedService?.displayName ?: "기타 서비스")
+                    }
+                    DropdownMenu(
+                        expanded = serviceMenuExpanded,
+                        onDismissRequest = { serviceMenuExpanded = false }
+                    ) {
+                        for (service in CatalogService.entries) {
+                            DropdownMenuItem(
+                                text = { Text(service.displayName) },
+                                onClick = {
+                                    selectedServiceId = service.id
+                                    serviceMenuExpanded = false
+                                    message = null
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("기타 서비스") },
+                            onClick = {
+                                selectedServiceId = null
+                                serviceMenuExpanded = false
+                                message = null
+                            }
+                        )
+                    }
+                }
+
+                if (selectedService == null) {
+                    OutlinedTextField(
+                        value = serviceName,
+                        onValueChange = {
+                            serviceName = it
+                            message = null
+                        },
+                        label = { Text("서비스명") },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(selectedService.usageGuide, style = MaterialTheme.typography.bodySmall)
+                }
             }
 
             item {
@@ -392,7 +423,7 @@ internal fun SubscriptionScreen(
                     enabled = loaded && !busy,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val name = serviceName.trim()
+                        val name = selectedService?.displayName ?: serviceName.trim()
                         val amount = amountText.trim().toLongOrNull()
                         val date = try {
                             LocalDate.parse(dateText.trim())
@@ -425,7 +456,8 @@ internal fun SubscriptionScreen(
                                     nextPaymentDate = date,
                                     id = editingId
                                         ?: UUID.randomUUID().toString(),
-                                    appPackageName = selectedPackage
+                                    appPackageName = selectedPackage,
+                                    catalogServiceId = selectedServiceId
                                 )
 
                                 saving = true
@@ -564,6 +596,10 @@ internal fun SubscriptionScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
 
+                        CatalogService.fromId(subscription.catalogServiceId)?.let { service ->
+                            Text(service.usageGuide, style = MaterialTheme.typography.bodySmall)
+                        }
+
                         val cycleLabel =
                             if (subscription.billingCycle == BillingCycle.MONTHLY) {
                                 "월간"
@@ -627,6 +663,7 @@ internal fun SubscriptionScreen(
                             enabled = loaded && !busy,
                             onClick = {
                                 editingId = subscription.id
+                                selectedServiceId = subscription.catalogServiceId
                                 selectedPackage = subscription.appPackageName
                                 serviceName = subscription.serviceName
                                 amountText = subscription.amountWon.toString()
