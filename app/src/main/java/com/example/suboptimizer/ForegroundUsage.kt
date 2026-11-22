@@ -5,10 +5,28 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-internal class UsageWindow(val queriedAt: Instant, val zone: ZoneId) {
+// [수정] 조회 기간을 선택할 수 있도록 변경
+// 기본값은 기존 기능과 동일하게 7일
+internal class UsageWindow(
+    val queriedAt: Instant,
+    val zone: ZoneId,
+    val days: Int = 7
+) {
+    // [추가] 잘못된 조회 기간 방지
+    init {
+        require(days > 0) {
+            "조회 기간은 1일 이상이어야 합니다."
+        }
+    }
+
     private val today = queriedAt.atZone(zone).toLocalDate()
-    private val firstDate = today.minusDays(6)
-    val dates: List<LocalDate> = List(7) { firstDate.plusDays(it.toLong()) }
+
+    // [수정] 선택한 기간만큼 시작 날짜 계산
+    private val firstDate = today.minusDays((days - 1).toLong())
+
+    // [수정] 선택한 기간의 날짜 목록 생성
+    val dates: List<LocalDate> =
+        List(days) { firstDate.plusDays(it.toLong()) }
 
     // Local dates can be shorter or longer than 24 hours.
     private val dayStarts = (dates + today.plusDays(1)).map {

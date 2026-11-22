@@ -34,10 +34,16 @@ internal sealed interface UsageQueryState {
 }
 
 internal class DeviceUsageReader(private val context: Context) {
-    suspend fun read(): UsageQueryState {
+    // [수정] 조회 기간을 매개변수로 받도록 변경
+    suspend fun read(days: Int = 7): UsageQueryState {
         return try {
             if (!hasUsageAccess()) return UsageQueryState.AccessDenied
-            val window = UsageWindow(Instant.now(), ZoneId.systemDefault())
+            // [수정] 선택한 기간 전달
+            val window = UsageWindow(
+                Instant.now(),
+                ZoneId.systemDefault(),
+                days
+            )
             val snapshot = readSnapshot(window)
             if (hasUsageAccess()) UsageQueryState.Available(snapshot)
             else UsageQueryState.AccessDenied
