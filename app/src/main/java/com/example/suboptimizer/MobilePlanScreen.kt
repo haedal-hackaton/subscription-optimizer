@@ -137,7 +137,7 @@ internal fun MobilePlanScreen(onBack: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(onClick = onBack, enabled = !saving) { Text("← 홈") }
+            TextButton(onClick = onBack, enabled = !saving) { Text("← 설정") }
             Text("통신사·요금제", style = MaterialTheme.typography.headlineMedium)
             when {
                 loadFailed -> {
