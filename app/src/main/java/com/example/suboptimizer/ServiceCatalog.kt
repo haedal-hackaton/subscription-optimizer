@@ -37,8 +37,8 @@ internal enum class CatalogService(
     ),
     NAVER_PLUS("naver_plus", "네이버플러스", SHOPPING_LIMIT),
     CHATGPT(
-        "chatgpt", "ChatGPT", FOREGROUND_USAGE,
-        CatalogApp("ChatGPT", "com.openai.chatgpt")
+        "chatgpt", "ChatGPT", "$WEEKLY_FOREGROUND_USAGE 웹이나 다른 기기에서 쓴 시간은 포함하지 않아요.",
+        CatalogApp("ChatGPT", "com.openai.chatgpt"), hasWeeklyUsage = true
     ),
     MICROSOFT_365(
         "microsoft_365", "Microsoft 365", "저장공간·라이선스 이용 분석은 아직 지원하지 않습니다."

@@ -90,7 +90,7 @@ internal fun UsageTrendInsightCard(
         title = "${service.displayName} 구독을 점검해 보세요",
         evidence = "최근 3주 동안 같은 요일 ${decline.matchedDays}일의 $appName 앱 전면 사용 시간이 " +
             decline.weeklyMillis.joinToString(" → ", transform = ::formatUsageDuration) + "로 줄었어요.",
-        guidance = "이 기기에서 조회한 전면 사용 시간 기준이에요. 영상 재생이나 다른 기기의 이용은 포함하지 않아요.",
+        guidance = "이 기기의 앱 전면 사용 시간 기준이에요. 웹이나 다른 기기에서 쓴 시간은 포함하지 않아요.",
         actionLabel = actionLabel,
         onAction = onAction
     )

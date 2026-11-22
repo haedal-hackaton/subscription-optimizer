@@ -90,6 +90,18 @@ class WeeklyUsageTrendTest {
         assertNull(linked.copy(catalogServiceId = CatalogService.SPOTIFY.id, appPackageName = "com.spotify.music").weeklyUsageService())
     }
 
+    @Test
+    fun linksChatGptUsageOnlyWhenTheOfficialAppIsSelected() {
+        val chatGpt = Subscription(
+            "ChatGPT", 29_000L, BillingCycle.MONTHLY, today,
+            appPackageName = "com.openai.chatgpt", catalogServiceId = CatalogService.CHATGPT.id
+        )
+
+        assertEquals(CatalogService.CHATGPT, chatGpt.weeklyUsageService())
+        assertNull(chatGpt.copy(appPackageName = "com.android.chrome").weeklyUsageService())
+        assertNull(chatGpt.copy(catalogServiceId = null).weeklyUsageService())
+    }
+
     private fun entries(week: Int, offsets: IntRange, millis: Long): List<ObservedUsageDay> =
         offsets.map { day ->
             ObservedUsageDay(oldest.plusDays(week * 7L + day), ZoneOffset.UTC.id, millis)
