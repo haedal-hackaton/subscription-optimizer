@@ -18,6 +18,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
             SubOptimizerTheme {
                 var page by rememberSaveable { mutableStateOf(DashboardPage.HOME) }
                 var openRegistration by rememberSaveable { mutableStateOf(false) }
+                var detailSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
+                val subscriptionListState = rememberLazyListState()
                 var subscriptionWriteInProgress by remember { mutableStateOf(false) }
                 DisposableEffect(Unit) {
                     val receiver = object : BroadcastReceiver() {
@@ -105,10 +108,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 BackHandler(page != DashboardPage.HOME && page != DashboardPage.MOBILE_PLAN) {
-                    if (!subscriptionWriteInProgress) page = DashboardPage.HOME
+                    if (!subscriptionWriteInProgress) {
+                        if (detailSubscriptionId != null) detailSubscriptionId = null
+                        else page = DashboardPage.HOME
+                    }
                 }
-                val showsTabs = page == DashboardPage.HOME ||
-                    page == DashboardPage.SUBSCRIPTIONS || page == DashboardPage.ANALYSIS
+                val showsTabs = detailSubscriptionId == null && (
+                    page == DashboardPage.HOME || page == DashboardPage.SUBSCRIPTIONS || page == DashboardPage.ANALYSIS
+                )
                 val colors = dashboardColors()
                 Scaffold(
                     containerColor = colors.background,
@@ -117,6 +124,7 @@ class MainActivity : ComponentActivity() {
                             DashboardNavigation(page, enabled = !subscriptionWriteInProgress) { target ->
                                 if (!subscriptionWriteInProgress && page != target) {
                                     openRegistration = false
+                                    if (target == DashboardPage.SUBSCRIPTIONS) subscriptionListState.requestScrollToItem(0)
                                     page = target
                                 }
                             }
@@ -130,26 +138,50 @@ class MainActivity : ComponentActivity() {
                                 today = today,
                                 onAdd = {
                                     openRegistration = true
+                                    subscriptionListState.requestScrollToItem(0)
                                     page = DashboardPage.SUBSCRIPTIONS
                                 },
                                 onSettings = { page = DashboardPage.SETTINGS },
                                 onSubscriptions = {
                                     openRegistration = false
+                                    subscriptionListState.requestScrollToItem(0)
                                     page = DashboardPage.SUBSCRIPTIONS
                                 },
                                 onAnalysis = { page = DashboardPage.ANALYSIS },
                                 onRetry = { loadAttempt++ }
                             )
-                            DashboardPage.SUBSCRIPTIONS -> SubscriptionScreen(
-                                onBack = { page = DashboardPage.HOME },
-                                onOpenUsage = { page = DashboardPage.ANALYSIS },
-                                initiallyShowRegistration = openRegistration,
-                                onWriteInProgressChanged = { subscriptionWriteInProgress = it },
-                                store = store,
-                                savedSubscriptions = subscriptions,
-                                usageState = usageState,
-                                onRefreshUsage = ::refreshUsage
-                            )
+                            DashboardPage.SUBSCRIPTIONS -> {
+                                val id = detailSubscriptionId
+                                if (id == null) {
+                                    SubscriptionScreen(
+                                        onBack = { page = DashboardPage.HOME },
+                                        onOpenUsage = { page = DashboardPage.ANALYSIS },
+                                        onOpenDetail = { idToOpen ->
+                                            openRegistration = false
+                                            detailSubscriptionId = idToOpen
+                                            if (usageState != UsageQueryState.Loading) refreshUsage()
+                                        },
+                                        initiallyShowRegistration = openRegistration,
+                                        onWriteInProgressChanged = { subscriptionWriteInProgress = it },
+                                        listState = subscriptionListState,
+                                        store = store,
+                                        savedSubscriptions = subscriptions,
+                                        usageState = usageState,
+                                        onRefreshUsage = ::refreshUsage
+                                    )
+                                } else {
+                                    SubscriptionDetailScreen(
+                                        subscriptionId = id,
+                                        savedSubscriptions = subscriptions,
+                                        usageState = usageState,
+                                        usageSettingsError = usageSettingsError,
+                                        onBack = { detailSubscriptionId = null },
+                                        onRefreshUsage = ::refreshUsage,
+                                        onOpenUsageSettings = ::openUsageSettings,
+                                        onRetrySubscriptions = { loadAttempt++ }
+                                    )
+                                }
+                            }
                             DashboardPage.ANALYSIS -> UsageAnalysisScreen(
                                 usageState = usageState,
                                 subscriptions = subscriptions,

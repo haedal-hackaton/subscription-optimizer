@@ -275,11 +275,12 @@ internal fun DashboardPageHeader(
 
 @Composable
 internal fun DashboardCard(
+    modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface

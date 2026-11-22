@@ -1,16 +1,19 @@
 package com.example.suboptimizer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,8 +31,10 @@ import java.util.UUID
 internal fun SubscriptionScreen(
     onBack: () -> Unit,
     onOpenUsage: () -> Unit,
+    onOpenDetail: (String) -> Unit,
     initiallyShowRegistration: Boolean,
     onWriteInProgressChanged: (Boolean) -> Unit,
+    listState: LazyListState,
     store: SubscriptionStore,
     savedSubscriptions: SavedSubscriptions,
     usageState: UsageQueryState,
@@ -38,7 +43,6 @@ internal fun SubscriptionScreen(
     val colors = dashboardColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
     val usageLoading = usageState == UsageQueryState.Loading
     var showForm by remember { mutableStateOf(initiallyShowRegistration) }
 
@@ -571,13 +575,30 @@ internal fun SubscriptionScreen(
                 items = subscriptions,
                 key = { it.id }
             ) { subscription ->
-                DashboardCard {
+                val detailAvailable = !showForm && !busy
+                val detailModifier = if (detailAvailable) {
+                    Modifier.clip(MaterialTheme.shapes.large).clickable(
+                        onClickLabel = "구독 상세 보기",
+                        role = Role.Button,
+                        onClick = {
+                            if (!showForm && !busy) onOpenDetail(subscription.id)
+                        }
+                    )
+                } else {
+                    Modifier
+                }
+                DashboardCard(modifier = detailModifier) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         IconBadge(DashboardGlyph.CARD, colors, 36)
-                        Text(subscription.serviceName, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            subscription.serviceName,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        if (detailAvailable) DashboardIcon(DashboardGlyph.ARROW, colors.accent)
                     }
 
                     CatalogService.fromId(subscription.catalogServiceId)?.let { service ->
@@ -608,7 +629,7 @@ internal fun SubscriptionScreen(
                     if (linkedPackage.isNullOrBlank()) {
                         Text("사용량: 앱 연결 안 됨")
                     } else {
-                        LinkedAppUsage(linkedPackage, usageState)
+                        LinkedAppUsage(linkedPackage, usageState, showDaily = false)
                     }
 
                     Text(
@@ -695,7 +716,11 @@ internal fun SubscriptionScreen(
 }
 
 @Composable
-internal fun LinkedAppUsage(packageName: String, usageState: UsageQueryState) {
+internal fun LinkedAppUsage(
+    packageName: String,
+    usageState: UsageQueryState,
+    showDaily: Boolean = true
+) {
     when (usageState) {
         UsageQueryState.AccessDenied -> Text("사용량: 사용 기록 접근 권한 필요")
         UsageQueryState.Loading -> Text("사용량: 조회 중…")
@@ -721,27 +746,29 @@ internal fun LinkedAppUsage(packageName: String, usageState: UsageQueryState) {
                         daily?.let { formatUsageDuration(it.sum()) } ?: "조회된 기록 없음",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    for ((index, date) in dates.withIndex()) {
-                        val dayLabel = if (index == dates.lastIndex) "$date (오늘 · 부분)" else date.toString()
-                        val duration = daily?.get(index)?.takeIf { it > 0L }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                dayLabel,
-                                modifier = Modifier.weight(1f),
-                                color = colors.muted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                duration?.let(::formatUsageDuration) ?: "조회된 기록 없음",
-                                modifier = Modifier.weight(1f),
-                                color = if (duration == null) colors.muted else colors.text,
-                                textAlign = TextAlign.End,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                    if (showDaily) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        for ((index, date) in dates.withIndex()) {
+                            val dayLabel = if (index == dates.lastIndex) "$date (조회일 · 부분)" else date.toString()
+                            val duration = daily?.get(index)?.takeIf { it > 0L }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    dayLabel,
+                                    modifier = Modifier.weight(1f),
+                                    color = colors.muted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    duration?.let(::formatUsageDuration) ?: "조회된 기록 없음",
+                                    modifier = Modifier.weight(1f),
+                                    color = if (duration == null) colors.muted else colors.text,
+                                    textAlign = TextAlign.End,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
