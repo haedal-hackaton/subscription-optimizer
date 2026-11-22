@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -79,6 +80,33 @@ class UsageHistoryStoreTest {
         } finally {
             firstJob.cancelAndJoin()
             reopenedJob.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun recordsCompletedTvingUsageOnlyForAnExplicitMatchingSubscription() = runBlocking {
+        val job = Job()
+        try {
+            val store = UsageHistoryStore(open(job))
+            val window = UsageWindow(Instant.parse("2026-11-22T05:00:00Z"), ZoneId.of("Asia/Seoul"))
+            val tving = Subscription(
+                "TVING", 10_000L, BillingCycle.MONTHLY, window.dates.last(),
+                appPackageName = "net.cj.cjhv.gs.tving", catalogServiceId = CatalogService.TVING.id
+            )
+            val snapshot = UsageSnapshot(window, mapOf(
+                "net.cj.cjhv.gs.tving" to listOf(0L, 0L, 0L, 0L, 0L, 240_000L, 60_000L),
+                YOUTUBE_PACKAGE_NAME to List(7) { 360_000L }
+            ), emptyList())
+
+            assertNull(tving.copy(catalogServiceId = null).weeklyUsageService())
+            assertNull(tving.copy(appPackageName = YOUTUBE_PACKAGE_NAME).weeklyUsageService())
+            val history = store.record(snapshot, setOfNotNull(tving.weeklyUsageService()))
+            assertEquals(
+                mapOf(CatalogService.TVING to listOf(ObservedUsageDay(window.dates[5], window.zone.id, 240_000L))),
+                history
+            )
+        } finally {
+            job.cancelAndJoin()
         }
     }
 
