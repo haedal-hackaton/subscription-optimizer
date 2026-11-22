@@ -13,7 +13,7 @@ internal enum class CatalogService(
 ) {
     YOUTUBE_PREMIUM(
         "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
-        CatalogApp("YouTube", "com.google.android.youtube")
+        CatalogApp("YouTube", YOUTUBE_PACKAGE_NAME)
     ),
     NETFLIX(
         "netflix", "Netflix", FOREGROUND_USAGE,

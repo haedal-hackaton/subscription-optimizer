@@ -6,6 +6,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/coupang_orders.preferences_pb" />
+        <exclude domain="file" path="datastore/youtube_usage.preferences_pb" />
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -13,5 +14,6 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/coupang_orders.preferences_pb" />
+        <exclude domain="file" path="datastore/youtube_usage.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

@@ -101,6 +101,8 @@ internal fun HomeScreen(
     state: SavedSubscriptions,
     today: LocalDate,
     coupangDecline: CoupangOrderDecline?,
+    youtubeDecline: YouTubeUsageDecline?,
+    onOpenYouTubeDetail: (String) -> Unit,
     onReceiptGuide: () -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
@@ -193,6 +195,19 @@ internal fun HomeScreen(
                 ) {
                     item { CoupangOrderInsightCard(coupangDecline, onReceiptGuide) }
                 }
+                val youtubeSubscriptions = subscriptions.filter { it.hasLinkedYouTubeUsage() }
+                if (youtubeDecline != null && youtubeSubscriptions.isNotEmpty()) {
+                    val youtubeId = youtubeSubscriptions.singleOrNull()?.id
+                    item {
+                        YouTubeUsageInsightCard(
+                            decline = youtubeDecline,
+                            actionLabel = if (youtubeId != null) "자세히 보기" else "내 구독 보기",
+                            onAction = {
+                                if (youtubeId != null) onOpenYouTubeDetail(youtubeId) else onSubscriptions()
+                            }
+                        )
+                    }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SectionHeading("다가오는 결제", colors, "전체 보기", onSubscriptions)
@@ -240,6 +255,35 @@ internal fun HomeScreen(
                         DashboardIcon(DashboardGlyph.ARROW, colors.accent)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReviewInsightCard(
+    title: String,
+    evidence: String,
+    guidance: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val background = Color(0xFF192A48)
+    val foreground = Color(0xFFF2F5FC)
+    val muted = Color(0xFFC4D2F4)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = background,
+        contentColor = foreground
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("절약 인사이트", color = muted, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(evidence, style = MaterialTheme.typography.bodyMedium)
+            Text(guidance, color = muted, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onAction, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) {
+                Text("$actionLabel ›")
             }
         }
     }

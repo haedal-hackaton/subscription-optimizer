@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.suboptimizer.ui.theme.SubOptimizerTheme
 import java.time.LocalDate
@@ -35,6 +36,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,6 +47,10 @@ class MainActivity : ComponentActivity() {
     private var coupangSettingsMessage by mutableStateOf<String?>(null)
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
+    private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
+    private val youtubeUsageStore by lazy { YouTubeUsageHistoryStore(applicationContext) }
+    private var youtubeHistory by mutableStateOf<List<YouTubeUsageDay>?>(null)
+    private var youtubeHistoryError by mutableStateOf(false)
     private var usageState by mutableStateOf<UsageQueryState>(UsageQueryState.Loading)
     private var usageSettingsError by mutableStateOf<String?>(null)
     private val usageReader by lazy { DeviceUsageReader(applicationContext) }
@@ -79,13 +85,22 @@ class MainActivity : ComponentActivity() {
                 var page by rememberSaveable { mutableStateOf(DashboardPage.HOME) }
                 var openRegistration by rememberSaveable { mutableStateOf(false) }
                 var detailSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
+                var detailBackPage by rememberSaveable { mutableStateOf(DashboardPage.SUBSCRIPTIONS) }
                 val subscriptionListState = rememberLazyListState()
                 var subscriptionWriteInProgress by remember { mutableStateOf(false) }
                 DisposableEffect(Unit) {
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(context: Context, intent: Intent) {
-                            today = LocalDate.now()
-                            zone = ZoneId.systemDefault()
+                            val currentZone = ZoneId.systemDefault()
+                            val currentDate = LocalDate.now(currentZone)
+                            val windowChanged = today != currentDate || zone != currentZone
+                            today = currentDate
+                            zone = currentZone
+                            if ((windowChanged || intent.action == Intent.ACTION_TIME_CHANGED) &&
+                                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                            ) {
+                                refreshUsage()
+                            }
                         }
                     }
                     val dateChanges = IntentFilter().apply {
@@ -99,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     onDispose { unregisterReceiver(receiver) }
                 }
                 var loadAttempt by remember { mutableIntStateOf(0) }
-                val store = remember { SubscriptionStore(applicationContext) }
+                val store = subscriptionStore
                 val subscriptions by produceState<SavedSubscriptions>(
                     SavedSubscriptions.Loading, store, loadAttempt
                 ) {
@@ -129,9 +144,31 @@ class MainActivity : ComponentActivity() {
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
+                val youtubeSummary = remember(youtubeHistory, today, zone) {
+                    youtubeHistory?.let { youtubeUsageSummary(it, today, zone) }
+                }
+                val usageWindow = (usageState as? UsageQueryState.Available)?.snapshot?.window
+                val youtubeDecline = youtubeSummary?.decline.takeIf {
+                    !youtubeHistoryError && usageWindow != null &&
+                        usageWindow.zone == zone && usageWindow.dates.last() == today
+                }
+
+                fun closeDetail() {
+                    detailSubscriptionId = null
+                    page = detailBackPage
+                }
+
+                fun openDetail(id: String, backPage: DashboardPage) {
+                    openRegistration = false
+                    detailBackPage = backPage
+                    detailSubscriptionId = id
+                    page = DashboardPage.SUBSCRIPTIONS
+                    if (usageState != UsageQueryState.Loading) refreshUsage()
+                }
+
                 BackHandler(page != DashboardPage.HOME && page != DashboardPage.MOBILE_PLAN) {
                     if (!subscriptionWriteInProgress) {
-                        if (detailSubscriptionId != null) detailSubscriptionId = null
+                        if (detailSubscriptionId != null) closeDetail()
                         else page = DashboardPage.HOME
                     }
                 }
@@ -159,6 +196,8 @@ class MainActivity : ComponentActivity() {
                                 state = subscriptions,
                                 today = today,
                                 coupangDecline = decline,
+                                youtubeDecline = youtubeDecline,
+                                onOpenYouTubeDetail = { openDetail(it, DashboardPage.HOME) },
                                 onReceiptGuide = ::openCoupangReceiptGuide,
                                 onAdd = {
                                     openRegistration = true
@@ -180,11 +219,7 @@ class MainActivity : ComponentActivity() {
                                     SubscriptionScreen(
                                         onBack = { page = DashboardPage.HOME },
                                         onOpenUsage = { page = DashboardPage.ANALYSIS },
-                                        onOpenDetail = { idToOpen ->
-                                            openRegistration = false
-                                            detailSubscriptionId = idToOpen
-                                            if (usageState != UsageQueryState.Loading) refreshUsage()
-                                        },
+                                        onOpenDetail = { openDetail(it, DashboardPage.SUBSCRIPTIONS) },
                                         initiallyShowRegistration = openRegistration,
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         listState = subscriptionListState,
@@ -201,11 +236,13 @@ class MainActivity : ComponentActivity() {
                                         usageState = usageState,
                                         usageSettingsError = usageSettingsError,
                                         coupangMonitoring = coupangMonitoring,
+                                        youtubeSummary = youtubeSummary,
+                                        youtubeHistoryError = youtubeHistoryError,
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
                                         },
-                                        onBack = { detailSubscriptionId = null },
+                                        onBack = ::closeDetail,
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         onRefreshUsage = ::refreshUsage,
                                         onOpenUsageSettings = ::openUsageSettings,
@@ -344,8 +381,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        today = LocalDate.now()
-        zone = ZoneId.systemDefault()
+        val currentZone = ZoneId.systemDefault()
+        today = LocalDate.now(currentZone)
+        zone = currentZone
         coupangAccessGranted = hasCoupangNotificationAccess(this)
         refreshPaymentReminders()
         refreshUsage()
@@ -424,7 +462,28 @@ class MainActivity : ComponentActivity() {
         usageSettingsError = null
         usageState = UsageQueryState.Loading
         refreshJob = lifecycleScope.launch {
-            usageState = withContext(Dispatchers.IO) { usageReader.read() }
+            val result = withContext(Dispatchers.IO) { usageReader.read() }
+            youtubeHistoryError = false
+            youtubeHistory = if (result is UsageQueryState.Available) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        if (subscriptionStore.subscriptions.first().any { it.hasLinkedYouTubeUsage() }) {
+                            youtubeUsageStore.record(result.snapshot)
+                            youtubeUsageStore.history.first()
+                        } else {
+                            null
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    youtubeHistoryError = true
+                    null
+                }
+            } else {
+                null
+            }
+            usageState = result
         }
     }
 }

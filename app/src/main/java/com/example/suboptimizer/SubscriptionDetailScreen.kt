@@ -19,6 +19,8 @@ internal fun SubscriptionDetailScreen(
     usageState: UsageQueryState,
     usageSettingsError: String?,
     coupangMonitoring: CoupangMonitoring? = null,
+    youtubeSummary: YouTubeUsageSummary? = null,
+    youtubeHistoryError: Boolean = false,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -98,6 +100,9 @@ internal fun SubscriptionDetailScreen(
                         item {
                             LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
                         }
+                    }
+                    if (subscription.hasLinkedYouTubeUsage()) {
+                        item { YouTubeUsageHistoryCard(youtubeSummary, youtubeHistoryError, usageState) }
                     }
                     if (isWow && coupangMonitoring != null) {
                         item { CoupangOrderActivityCard(coupangMonitoring, onOpenCoupangSettings) }

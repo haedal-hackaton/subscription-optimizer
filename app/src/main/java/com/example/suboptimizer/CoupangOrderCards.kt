@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
@@ -154,29 +152,12 @@ internal fun CoupangOrderActivityCard(monitoring: CoupangMonitoring, onOpenSetti
 
 @Composable
 internal fun CoupangOrderInsightCard(decline: CoupangOrderDecline, onReceiptGuide: () -> Unit) {
-    val background = Color(0xFF192A48)
-    val foreground = Color(0xFFF2F5FC)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = background,
-        contentColor = foreground
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("절약 인사이트", color = Color(0xFFC4D2F4), fontWeight = FontWeight.SemiBold)
-            Text("쿠팡 와우 구독을 점검해 보세요", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "쿠팡 알림에서 확인한 주문이 28일 구간별로 ${decline.counts.joinToString(" → ") { "${it}건" }}으로 줄었어요.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                "구독료와 실제 혜택을 비교하려면 쿠팡 영수증과 주문 상세에서 와우 할인·배송 혜택을 확인해 보세요.",
-                color = Color(0xFFC4D2F4),
-                style = MaterialTheme.typography.bodySmall
-            )
-            TextButton(onClick = onReceiptGuide, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) {
-                Text("영수증 확인 방법 ›")
-            }
-        }
-    }
+    ReviewInsightCard(
+        title = "쿠팡 와우 구독을 점검해 보세요",
+        evidence = "쿠팡 알림에서 확인한 주문이 28일 구간별로 " +
+            decline.counts.joinToString(" → ") { "${it}건" } + "으로 줄었어요.",
+        guidance = "구독료와 실제 혜택을 비교하려면 쿠팡 영수증과 주문 상세에서 와우 할인·배송 혜택을 확인해 보세요.",
+        actionLabel = "영수증 확인 방법",
+        onAction = onReceiptGuide
+    )
 }
