@@ -104,43 +104,5 @@ class ForegroundUsageTest {
         assertEquals(listOf(0L, 0L, 0L, 0L, 0L, 0L, 600_000L), usage.finish()["app"])
     }
 
-    // [추가] 7일과 30일 조회 기간 테스트
-    @Test
-    fun supportsSevenAndThirtyDayWindowsIndependently() {
-
-        val queriedAt = Instant.parse("2026-11-21T15:30:00Z")
-
-        // 기존 기본값: 7일
-        val sevenDays = UsageWindow(queriedAt, seoul)
-
-        // 신규 기능: 30일
-        val thirtyDays = UsageWindow(
-            queriedAt,
-            seoul,
-            days = 30
-        )
-
-        // 날짜 개수 확인
-        assertEquals(7, sevenDays.dates.size)
-        assertEquals(30, thirtyDays.dates.size)
-
-        // 7일 조회 범위 확인
-        assertEquals(
-            LocalDate.of(2026, 11, 16),
-            sevenDays.dates.first()
-        )
-
-        // 30일 조회 범위 확인
-        assertEquals(
-            LocalDate.of(2026, 10, 24),
-            thirtyDays.dates.first()
-        )
-
-        assertEquals(
-            LocalDate.of(2026, 11, 22),
-            thirtyDays.dates.last()
-        )
-    }
-
     private fun millis(value: String) = Instant.parse(value).toEpochMilli()
 }

@@ -74,22 +74,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             SubOptimizerTheme {
                 var showMobilePlan by rememberSaveable { mutableStateOf(false) }
-
-                // [추가] ai 분석 화면 표시 상태
-                var showUsageAnalysis by rememberSaveable {
-                    mutableStateOf(false)
-                }
-
                 if (showMobilePlan) {
                     MobilePlanScreen(onBack = { showMobilePlan = false })
-                    return@SubOptimizerTheme
-                }
-
-                // [추가] ai 분석 화면으로 이동
-                if (showUsageAnalysis) {
-                    UsageAnalysisScreen(
-                        onBack = { showUsageAnalysis = false }
-                    )
                     return@SubOptimizerTheme
                 }
                 val currentUsage = usageState
@@ -148,12 +134,6 @@ class MainActivity : ComponentActivity() {
                             }
                             OutlinedButton(onClick = { showMobilePlan = true }) {
                                 Text("통신사·요금제")
-                            }
-                            // [추가] ai 분석 메뉴
-                            OutlinedButton(
-                                onClick = { showUsageAnalysis = true }
-                            ) {
-                                Text("AI 맞춤 분석")
                             }
                             OutlinedButton(
                                 onClick = {
