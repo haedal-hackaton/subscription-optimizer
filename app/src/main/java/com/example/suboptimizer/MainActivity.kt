@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -30,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.suboptimizer.ui.theme.SubOptimizerTheme
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,11 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
+    private var zone by mutableStateOf(ZoneId.systemDefault())
+    private var coupangAccessGranted by mutableStateOf(false)
+    private var coupangSettingsMessage by mutableStateOf<String?>(null)
+    private var savingCoupangSettings by mutableStateOf(false)
+    private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
     private var usageState by mutableStateOf<UsageQueryState>(UsageQueryState.Loading)
     private var usageSettingsError by mutableStateOf<String?>(null)
     private val usageReader by lazy { DeviceUsageReader(applicationContext) }
@@ -78,6 +85,7 @@ class MainActivity : ComponentActivity() {
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(context: Context, intent: Intent) {
                             today = LocalDate.now()
+                            zone = ZoneId.systemDefault()
                         }
                     }
                     val dateChanges = IntentFilter().apply {
@@ -106,6 +114,20 @@ class MainActivity : ComponentActivity() {
                                 (error.message ?: "다시 시도해 주세요.")
                         )
                     }
+                }
+                val coupangSnapshot by produceState<CoupangOrderSnapshot?>(null) {
+                    try {
+                        coupangStore.snapshot.collect { value = it }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        coupangSettingsMessage = "쿠팡 주문 집계 정보를 불러오지 못했어요."
+                    }
+                }
+                val coupangConnected by CoupangNotificationListener.connected.collectAsState()
+                val coupangMonitoring = CoupangMonitoring(coupangSnapshot, coupangAccessGranted, coupangConnected, today, zone)
+                val decline = remember(coupangMonitoring) {
+                    coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
                 BackHandler(page != DashboardPage.HOME && page != DashboardPage.MOBILE_PLAN) {
                     if (!subscriptionWriteInProgress) {
@@ -136,6 +158,8 @@ class MainActivity : ComponentActivity() {
                             DashboardPage.HOME -> HomeScreen(
                                 state = subscriptions,
                                 today = today,
+                                coupangDecline = decline,
+                                onReceiptGuide = ::openCoupangReceiptGuide,
                                 onAdd = {
                                     openRegistration = true
                                     subscriptionListState.requestScrollToItem(0)
@@ -176,6 +200,11 @@ class MainActivity : ComponentActivity() {
                                         savedSubscriptions = subscriptions,
                                         usageState = usageState,
                                         usageSettingsError = usageSettingsError,
+                                        coupangMonitoring = coupangMonitoring,
+                                        onOpenCoupangSettings = {
+                                            detailSubscriptionId = null
+                                            page = DashboardPage.SETTINGS
+                                        },
                                         onBack = { detailSubscriptionId = null },
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         onRefreshUsage = ::refreshUsage,
@@ -193,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                 onRetrySubscriptions = { loadAttempt++ }
                             )
                             DashboardPage.SETTINGS -> SettingsScreen(
+                                coupangMonitoring = coupangMonitoring,
                                 onBack = { page = DashboardPage.HOME },
                                 onOpenMobilePlan = { page = DashboardPage.MOBILE_PLAN }
                             )
@@ -207,7 +237,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun SettingsScreen(onBack: () -> Unit, onOpenMobilePlan: () -> Unit) {
+    private fun SettingsScreen(
+        coupangMonitoring: CoupangMonitoring,
+        onBack: () -> Unit,
+        onOpenMobilePlan: () -> Unit
+    ) {
         val colors = dashboardColors()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -235,6 +269,20 @@ class MainActivity : ComponentActivity() {
                         DashboardIcon(DashboardGlyph.ARROW, colors.accent)
                     }
                 }
+            }
+            item {
+                CoupangOrderSettingsCard(
+                    monitoring = coupangMonitoring,
+                    message = coupangSettingsMessage,
+                    writing = savingCoupangSettings,
+                    onSetEnabled = { enabled ->
+                        updateCoupangSettings { coupangStore.setEnabled(enabled, observationStartIfConnected()) }
+                    },
+                    onOpenAccess = ::openCoupangNotificationSettings,
+                    onClearHistory = {
+                        updateCoupangSettings { coupangStore.clearHistory(observationStartIfConnected()) }
+                    }
+                )
             }
             item {
                 DashboardCard {
@@ -297,8 +345,48 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         today = LocalDate.now()
+        zone = ZoneId.systemDefault()
+        coupangAccessGranted = hasCoupangNotificationAccess(this)
         refreshPaymentReminders()
         refreshUsage()
+    }
+
+    private fun observationStartIfConnected(): Long? =
+        System.currentTimeMillis().takeIf {
+            hasCoupangNotificationAccess(this) && CoupangNotificationListener.isBound
+        }
+
+    private fun updateCoupangSettings(update: suspend () -> Unit) {
+        if (savingCoupangSettings) return
+        savingCoupangSettings = true
+        coupangSettingsMessage = null
+        lifecycleScope.launch {
+            try {
+                update()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                coupangSettingsMessage = "쿠팡 주문 집계 설정을 저장하지 못했어요."
+            } finally {
+                savingCoupangSettings = false
+            }
+        }
+    }
+
+    private fun openCoupangNotificationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            coupangSettingsMessage = "기기에서 알림 접근 설정을 열 수 없어요."
+        }
+    }
+
+    private fun openCoupangReceiptGuide() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://news.coupang.com/archives/64381/")))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "영수증 안내를 열 수 없어요.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun refreshPaymentReminders() {

@@ -28,6 +28,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SubOptimizer">
 
+        <service
+            android:name=".CoupangNotificationListener"
+            android:exported="false"
+            android:label="@string/coupang_notification_listener"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -18,6 +18,8 @@ internal fun SubscriptionDetailScreen(
     savedSubscriptions: SavedSubscriptions,
     usageState: UsageQueryState,
     usageSettingsError: String?,
+    coupangMonitoring: CoupangMonitoring? = null,
+    onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
     onRefreshUsage: () -> Unit,
@@ -96,6 +98,9 @@ internal fun SubscriptionDetailScreen(
                         item {
                             LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
                         }
+                    }
+                    if (isWow && coupangMonitoring != null) {
+                        item { CoupangOrderActivityCard(coupangMonitoring, onOpenCoupangSettings) }
                     }
                     benefitItems?.invoke(this)
                     item {

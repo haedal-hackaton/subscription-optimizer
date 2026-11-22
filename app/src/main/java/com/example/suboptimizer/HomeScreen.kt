@@ -100,6 +100,8 @@ internal fun DashboardNavigation(
 internal fun HomeScreen(
     state: SavedSubscriptions,
     today: LocalDate,
+    coupangDecline: CoupangOrderDecline?,
+    onReceiptGuide: () -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onSubscriptions: () -> Unit,
@@ -185,6 +187,11 @@ internal fun HomeScreen(
                             )
                         }
                     }
+                }
+                if (coupangDecline != null &&
+                    subscriptions.any { it.catalogServiceId == CatalogService.COUPANG_WOW.id }
+                ) {
+                    item { CoupangOrderInsightCard(coupangDecline, onReceiptGuide) }
                 }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
