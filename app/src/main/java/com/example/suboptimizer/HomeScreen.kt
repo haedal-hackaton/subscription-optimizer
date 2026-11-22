@@ -1,7 +1,6 @@
 package com.example.suboptimizer
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -53,18 +52,12 @@ internal data class DashboardColors(
 )
 
 @Composable
-internal fun dashboardColors(): DashboardColors =
-    if (isSystemInDarkTheme()) {
-        DashboardColors(
-            Color(0xFF101828), Color(0xFF1B263C), Color(0xFF23324D), Color(0xFF2D3F63),
-            Color(0xFFF2F5FC), Color(0xFFB1BDD6), Color(0xFFA6B9FF), Color(0xFFFFA7AD)
-        )
-    } else {
-        DashboardColors(
-            Color(0xFFF3F6FC), Color.White, Color(0xFFEDF1FF), Color(0xFFDFE8FF),
-            Color(0xFF1C2A49), Color(0xFF526586), Color(0xFF3155F4), Color(0xFFBF2639)
-        )
-    }
+internal fun dashboardColors(): DashboardColors = MaterialTheme.colorScheme.run {
+    DashboardColors(
+        background, surface, surfaceVariant, primaryContainer,
+        onSurface, onSurfaceVariant, primary, error
+    )
+}
 
 @Composable
 internal fun DashboardNavigation(
@@ -154,7 +147,7 @@ internal fun HomeScreen(
                 Text("등록한 구독을 불러오는 중이에요.", color = colors.muted)
             }
             is SavedSubscriptions.Failed -> item {
-                DashboardCard(colors) {
+                DashboardCard {
                     Text(state.message, color = colors.urgent)
                     TextButton(onClick = onRetry) { Text("다시 불러오기", color = colors.accent) }
                 }
@@ -165,7 +158,7 @@ internal fun HomeScreen(
                 val largestCharge = subscriptions.maxOfOrNull { it.amountWon }
                 val upcoming = upcomingSubscriptions(subscriptions, today)
                 item {
-                    DashboardCard(colors) {
+                    DashboardCard {
                         Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
                         Text(
                             "${money.format(costs.monthlyAverageWon)}원",
@@ -196,7 +189,7 @@ internal fun HomeScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SectionHeading("다가오는 결제", colors, "전체 보기", onSubscriptions)
-                        DashboardCard(colors) {
+                        DashboardCard {
                             if (upcoming.isEmpty()) {
                                 Text(
                                     if (subscriptions.isEmpty()) "등록한 구독이 없어요. + 버튼으로 추가해 보세요."
@@ -246,12 +239,50 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun DashboardCard(colors: DashboardColors, content: @Composable ColumnScope.() -> Unit) {
+internal fun DashboardPageHeader(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val colors = dashboardColors()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (onBack != null) {
+            FilledIconButton(
+                onClick = onBack,
+                enabled = backEnabled,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.surface,
+                    contentColor = colors.accent
+                )
+            ) {
+                DashboardIcon(DashboardGlyph.BACK, LocalContentColor.current, "뒤로")
+            }
+        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.text
+        )
+        actions()
+    }
+}
+
+@Composable
+internal fun DashboardCard(
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surface,
-        contentColor = colors.text
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -344,7 +375,7 @@ private fun PaymentRow(
 }
 
 @Composable
-private fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter: Int) {
+internal fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter: Int) {
     Surface(color = colors.badge, shape = CircleShape, modifier = Modifier.size(diameter.dp)) {
         Box(contentAlignment = Alignment.Center) {
             DashboardIcon(glyph, colors.accent)
@@ -352,10 +383,10 @@ private fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter: 
     }
 }
 
-internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW }
+internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK }
 
 @Composable
-private fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: String? = null) {
+internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: String? = null) {
     val modifier = Modifier.size(22.dp)
     Canvas(if (description == null) modifier else modifier.semantics { contentDescription = description }) {
         scale(size.width / 24f, size.height / 24f, Offset.Zero) {
@@ -397,6 +428,7 @@ private fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: Stri
                     outline(color, 4f, 12f, 20f, 12f)
                 }
                 DashboardGlyph.ARROW -> outline(color, 9f, 6f, 15f, 12f, 9f, 18f)
+                DashboardGlyph.BACK -> outline(color, 15f, 6f, 9f, 12f, 15f, 18f)
             }
         }
     }

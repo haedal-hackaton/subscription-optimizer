@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -175,51 +176,74 @@ class MainActivity : ComponentActivity() {
     private fun SettingsScreen(onBack: () -> Unit, onOpenMobilePlan: () -> Unit) {
         val colors = dashboardColors()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item { DashboardPageHeader("설정", onBack = onBack) }
             item {
-                TextButton(onClick = onBack) { Text("← 홈", color = colors.accent) }
-                Text("설정", style = MaterialTheme.typography.headlineMedium, color = colors.text)
+                Surface(
+                    onClick = onOpenMobilePlan,
+                    color = colors.surface,
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(DashboardGlyph.CARD, colors, 42)
+                        Text(
+                            "통신사·요금제",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        DashboardIcon(DashboardGlyph.ARROW, colors.accent)
+                    }
+                }
             }
             item {
-                OutlinedButton(onClick = onOpenMobilePlan) { Text("통신사·요금제") }
+                DashboardCard {
+                    Text("결제 알림", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "등록한 결제일 3일 전·1일 전·당일에 안내합니다. " +
+                            "Android의 백그라운드 실행 제한으로 늦거나 누락될 수 있으며, " +
+                            "실제 청구 여부는 확인하지 않습니다. 안내일이 지나면 알림을 건너뜁니다.",
+                        color = colors.muted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    reminderBlockedReason?.let { Text(it, color = colors.urgent) }
+                    FilledTonalButton(onClick = ::openReminderSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("결제 안내 알림 설정")
+                    }
+                    OutlinedButton(onClick = ::requestNotificationPermission, modifier = Modifier.fillMaxWidth()) {
+                        Text("알림 권한 요청")
+                    }
+                }
             }
             item {
-                HorizontalDivider()
-                Text("결제 알림", style = MaterialTheme.typography.titleLarge, color = colors.text)
-                Text(
-                    "등록한 결제일 3일 전·1일 전·당일에 안내합니다. " +
-                        "실제 청구 여부는 확인하지 않습니다. " +
-                        "Android의 백그라운드 실행 제한으로 알림이 늦거나 누락될 수 있습니다. " +
-                        "안내일이 지나면 해당 알림은 건너뜁니다.",
-                    color = colors.muted
-                )
-                reminderBlockedReason?.let { Text(it, color = colors.muted) }
-            }
-            item {
-                OutlinedButton(onClick = ::openReminderSettings) { Text("결제 안내 알림 설정") }
-            }
-            item {
-                OutlinedButton(onClick = ::requestNotificationPermission) { Text("알림 권한 요청") }
-            }
-            item {
-                OutlinedButton(onClick = {
-                    Toast.makeText(
-                        this@MainActivity, PaymentReminder.showTestNotification(this@MainActivity),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }) { Text("테스트 알림 보내기") }
-            }
-            item {
-                OutlinedButton(onClick = {
-                    schedulePaymentReminderTest(this@MainActivity)
-                    Toast.makeText(
-                        this@MainActivity, "1분 뒤 테스트를 예약했습니다. 홈으로 이동하세요.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }) { Text("1분 뒤 백그라운드 알림 테스트") }
+                DashboardCard {
+                    Text("알림 테스트", style = MaterialTheme.typography.titleLarge)
+                    OutlinedButton(
+                        onClick = {
+                            Toast.makeText(
+                                this@MainActivity, PaymentReminder.showTestNotification(this@MainActivity),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("테스트 알림 보내기") }
+                    OutlinedButton(
+                        onClick = {
+                            schedulePaymentReminderTest(this@MainActivity)
+                            Toast.makeText(
+                                this@MainActivity, "1분 뒤 테스트를 예약했습니다. 홈으로 이동하세요.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("1분 뒤 백그라운드 알림 테스트") }
+                }
             }
         }
     }

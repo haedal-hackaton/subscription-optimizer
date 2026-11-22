@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -128,17 +129,16 @@ internal fun MobilePlanScreen(onBack: () -> Unit) {
         )
     }
 
-    Scaffold { innerPadding ->
+    Scaffold(containerColor = Color.Transparent) { innerPadding ->
         Column(
             modifier = Modifier.fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(onClick = onBack, enabled = !saving) { Text("← 설정") }
-            Text("통신사·요금제", style = MaterialTheme.typography.headlineMedium)
+            DashboardPageHeader("통신사·요금제", onBack = onBack, backEnabled = !saving)
             when {
                 loadFailed -> {
                     Text("저장된 정보를 불러오지 못했습니다.", color = MaterialTheme.colorScheme.error)
@@ -148,58 +148,60 @@ internal fun MobilePlanScreen(onBack: () -> Unit) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 else -> {
                     val enabled = !saving
-                    PlanOption(
-                        "통신사", carrier, MobileCarrier.entries, { it.label }, enabled,
-                        onSelected = {
-                            carrier = it
-                            message = null
-                        }
-                    )
-                    OutlinedTextField(
-                        value = planName,
-                        onValueChange = {
-                            planName = it
-                            message = null
-                        },
-                        label = { Text("요금제명 (선택)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        enabled = enabled
-                    )
-                    OutlinedTextField(
-                        value = monthlyBill,
-                        onValueChange = {
-                            monthlyBill = it
-                            amountError = null
-                            message = null
-                        },
-                        label = { Text("실제 월 통신요금 (원, 선택)") },
-                        supportingText = { Text(amountError ?: "비워 두면 미입력으로 저장됩니다.") },
-                        isError = amountError != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        enabled = enabled
-                    )
-                    if (carrier == MobileCarrier.MVNO) {
+                    DashboardCard {
+                        PlanOption(
+                            "통신사", carrier, MobileCarrier.entries, { it.label }, enabled,
+                            onSelected = {
+                                carrier = it
+                                message = null
+                            }
+                        )
                         OutlinedTextField(
-                            value = operatorName,
+                            value = planName,
                             onValueChange = {
-                                operatorName = it
+                                planName = it
                                 message = null
                             },
-                            label = { Text("알뜰폰 사업자명 (선택)") },
+                            label = { Text("요금제명 (선택)") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = enabled
                         )
-                        PlanOption(
-                            "이용망", network, MobileNetwork.entries, { it.label }, enabled,
-                            onSelected = {
-                                network = it
+                        OutlinedTextField(
+                            value = monthlyBill,
+                            onValueChange = {
+                                monthlyBill = it
+                                amountError = null
                                 message = null
-                            }
+                            },
+                            label = { Text("실제 월 통신요금 (원, 선택)") },
+                            supportingText = { Text(amountError ?: "비워 두면 미입력으로 저장됩니다.") },
+                            isError = amountError != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            enabled = enabled
                         )
+                        if (carrier == MobileCarrier.MVNO) {
+                            OutlinedTextField(
+                                value = operatorName,
+                                onValueChange = {
+                                    operatorName = it
+                                    message = null
+                                },
+                                label = { Text("알뜰폰 사업자명 (선택)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                enabled = enabled
+                            )
+                            PlanOption(
+                                "이용망", network, MobileNetwork.entries, { it.label }, enabled,
+                                onSelected = {
+                                    network = it
+                                    message = null
+                                }
+                            )
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(

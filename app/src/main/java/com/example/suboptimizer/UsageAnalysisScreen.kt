@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -20,43 +21,40 @@ internal fun UsageAnalysisScreen(
     val colors = dashboardColors()
     val snapshot = (usageState as? UsageQueryState.Available)?.snapshot
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        item { DashboardPageHeader("사용 분석") }
         item {
-            Text("사용 분석", style = MaterialTheme.typography.headlineMedium, color = colors.text)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpenAccessSettings) { Text("사용 기록 접근 설정") }
-                OutlinedButton(onClick = onRefresh, enabled = usageState != UsageQueryState.Loading) {
-                    Text("새로고침")
+            DashboardCard {
+                Text("연결 앱 최근 7일", style = MaterialTheme.typography.titleLarge)
+                when (usageState) {
+                    UsageQueryState.Loading -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("사용 기록을 조회하고 있어요.", color = colors.muted)
+                    }
+                    UsageQueryState.AccessDenied -> {
+                        Text("사용 기록 접근을 허용하면 연결 앱의 전면 사용 시간을 볼 수 있어요.", color = colors.muted)
+                    }
+                    is UsageQueryState.Failed -> Text("조회 실패: ${usageState.message}", color = colors.urgent)
+                    is UsageQueryState.Available -> {
+                        val window = usageState.snapshot.window
+                        Text(window.formatRange(window.startMillis), color = colors.muted)
+                        Text(
+                            "오늘은 조회 시점까지 집계합니다. Android 기록 보관 기간이나 누락으로 일부 날짜의 기록이 없을 수 있습니다.",
+                            color = colors.muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
-            }
-        }
-        if (settingsError != null) {
-            item { Text(settingsError, color = colors.urgent) }
-        }
-        when (usageState) {
-            UsageQueryState.Loading -> item {
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent)
-                Text("사용 기록을 조회하고 있어요.", color = colors.muted)
-            }
-            UsageQueryState.AccessDenied -> item {
-                Text("설정에서 SubOptimizer의 사용 기록 접근을 허용해 주세요.", color = colors.muted)
-            }
-            is UsageQueryState.Failed -> item { Text("조회 실패: ${usageState.message}", color = colors.urgent) }
-            is UsageQueryState.Available -> Unit
-        }
-
-        item {
-            Text("연결 앱 최근 7일", style = MaterialTheme.typography.titleLarge, color = colors.text)
-            if (snapshot != null) {
-                Text(
-                    "${snapshot.window.formatRange(snapshot.window.startMillis)}\n" +
-                        "오늘은 조회 시점까지 집계합니다. Android 기록 보관 기간이나 누락으로 일부 날짜의 기록이 없을 수 있습니다.",
-                    color = colors.muted,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                settingsError?.let { Text(it, color = colors.urgent) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenAccessSettings) { Text("사용 기록 접근 설정") }
+                    FilledTonalButton(onClick = onRefresh, enabled = usageState != UsageQueryState.Loading) {
+                        Text("새로고침")
+                    }
+                }
             }
         }
         when (subscriptions) {
@@ -64,15 +62,19 @@ internal fun UsageAnalysisScreen(
                 Text("등록한 구독을 불러오는 중이에요.", color = colors.muted)
             }
             is SavedSubscriptions.Failed -> item {
-                Text(subscriptions.message, color = colors.urgent)
-                TextButton(onClick = onRetrySubscriptions) { Text("다시 불러오기", color = colors.accent) }
+                DashboardCard {
+                    Text(subscriptions.message, color = colors.urgent)
+                    TextButton(onClick = onRetrySubscriptions) { Text("다시 불러오기") }
+                }
             }
             is SavedSubscriptions.Loaded -> {
                 val linked = subscriptions.records.mapNotNull { it.appPackageName }
                     .filter { it.isNotBlank() }.distinct()
                 if (linked.isEmpty()) {
                     item {
-                        Text("내 구독에서 사용량을 확인할 앱을 연결해 주세요.", color = colors.muted)
+                        DashboardCard(containerColor = colors.tile) {
+                            Text("내 구독에서 사용량을 확인할 앱을 연결해 주세요.", color = colors.muted)
+                        }
                     }
                 }
                 items(linked, key = { "linked:$it" }) { packageName ->
@@ -114,13 +116,14 @@ internal fun UsageAnalysisScreen(
 
 @Composable
 private fun UsageCard(title: String, colors: DashboardColors, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = colors.surface, contentColor = colors.text)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    DashboardCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IconBadge(DashboardGlyph.CHART, colors, 36)
             Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
         }
+        content()
     }
 }
