@@ -1,0 +1,68 @@
+package com.example.suboptimizer
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.suboptimizer.ui.theme.SubOptimizerTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class UsageAnalysisScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun linkedAppsStartCollapsedAndOnlyTheTappedAppShowsWeeklyDetails() {
+        val netflixPackage = "com.netflix.mediaclient"
+        val date = LocalDate.of(2026, 11, 22)
+        val records = listOf(
+            Subscription("YouTube Premium", 14_900L, BillingCycle.MONTHLY, date, appPackageName = YOUTUBE_PACKAGE_NAME),
+            Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, date, appPackageName = netflixPackage)
+        )
+        val window = UsageWindow(Instant.parse("2026-11-22T12:00:00Z"), ZoneOffset.UTC)
+        val usage = UsageQueryState.Available(UsageSnapshot(
+            window,
+            mapOf(
+                YOUTUBE_PACKAGE_NAME to listOf(0L, 0L, 0L, 0L, 0L, 60_000L, 120_000L),
+                netflixPackage to listOf(0L, 0L, 0L, 0L, 0L, 60_000L, 240_000L)
+            ),
+            emptyList()
+        ))
+
+        compose.setContent {
+            SubOptimizerTheme {
+                UsageAnalysisScreen(usage, SavedSubscriptions.Loaded(records), null, {}, {}, {})
+            }
+        }
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("YouTube"))
+        compose.onNodeWithText("0시간 3분 0초").assertDoesNotExist()
+        compose.onNodeWithText("0시간 5분 0초").assertDoesNotExist()
+        compose.onNodeWithText("YouTube").performClick()
+        compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertExists()
+        list.performScrollToNode(hasText("0시간 3분 0초"))
+        compose.onNodeWithText("0시간 3분 0초").assertIsDisplayed()
+        compose.onNodeWithText("2026-11-22 (조회일 · 부분)").assertExists()
+
+        list.performScrollToNode(hasText("Netflix"))
+        compose.onNodeWithText("Netflix").performClick()
+        compose.onNodeWithText("0시간 3분 0초").assertDoesNotExist()
+        list.performScrollToNode(hasText("0시간 5분 0초"))
+        compose.onNodeWithText("0시간 5분 0초").assertIsDisplayed()
+
+        list.performScrollToNode(hasText("Netflix"))
+        compose.onNodeWithText("Netflix").performClick()
+        compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertDoesNotExist()
+    }
+}

@@ -1,12 +1,21 @@
 package com.example.suboptimizer
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -20,6 +29,7 @@ internal fun UsageAnalysisScreen(
 ) {
     val colors = dashboardColors()
     val snapshot = (usageState as? UsageQueryState.Available)?.snapshot
+    var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -79,7 +89,13 @@ internal fun UsageAnalysisScreen(
                 }
                 items(linked, key = { "linked:$it" }) { packageName ->
                     val name = CatalogService.forPackage(packageName)?.app?.displayName ?: packageName
-                    UsageCard(name, colors) { LinkedAppUsage(packageName, usageState) }
+                    val expanded = expandedPackage == packageName
+                    UsageCard(
+                        title = name,
+                        colors = colors,
+                        expanded = expanded,
+                        onToggle = { expandedPackage = if (expanded) null else packageName }
+                    ) { LinkedAppUsage(packageName, usageState) }
                 }
             }
         }
@@ -115,15 +131,35 @@ internal fun UsageAnalysisScreen(
 }
 
 @Composable
-private fun UsageCard(title: String, colors: DashboardColors, content: @Composable ColumnScope.() -> Unit) {
+private fun UsageCard(
+    title: String,
+    colors: DashboardColors,
+    expanded: Boolean = true,
+    onToggle: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     DashboardCard {
         Row(
+            modifier = if (onToggle == null) Modifier else Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (expanded) "사용 기록 접기" else "사용 기록 펼치기",
+                    onClick = onToggle
+                )
+                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconBadge(DashboardGlyph.CHART, colors, 36)
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (onToggle != null) {
+                Box(Modifier.rotate(if (expanded) -90f else 90f)) {
+                    DashboardIcon(DashboardGlyph.ARROW, colors.accent)
+                }
+            }
         }
-        content()
+        if (expanded) content()
     }
 }
