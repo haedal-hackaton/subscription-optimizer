@@ -1,0 +1,86 @@
+package com.example.suboptimizer
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.suboptimizer.ui.theme.SubOptimizerTheme
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SubscriptionScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val today = LocalDate.of(2026, 11, 22)
+
+    @Test
+    fun usesTheRegisteredAmountsAndKeepsDetailAndEditReachable() {
+        val netflix = Subscription(
+            "Netflix", 17_000L, BillingCycle.MONTHLY, today.plusDays(1),
+            appPackageName = "com.netflix.mediaclient", catalogServiceId = CatalogService.NETFLIX.id
+        )
+        val yearly = Subscription("직접 등록", 12_000L, BillingCycle.YEARLY, today.plusDays(5))
+        var opened: String? = null
+        showScreen(listOf(netflix, yearly)) { opened = it }
+
+        compose.onNodeWithText("18,000원").assertIsDisplayed()
+        compose.onNodeWithText("17,000원").assertIsDisplayed()
+        compose.onNodeWithText("월간 · D-1").assertIsDisplayed()
+        compose.onNodeWithText("Netflix").performClick()
+        compose.runOnIdle { assertEquals(netflix.id, opened) }
+
+        compose.onNodeWithContentDescription("Netflix 구독 관리").performClick()
+        compose.onNodeWithText("등록 정보 삭제").assertIsDisplayed()
+        compose.onNodeWithText("수정").performClick()
+        compose.onNodeWithText("구독 정보 수정").assertIsDisplayed()
+        compose.onNodeWithText("17000").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("연결 앱"))
+        compose.onNodeWithText("연결 앱").assertIsDisplayed()
+    }
+
+    @Test
+    fun serviceSelectionCanOpenTheCustomEntryForm() {
+        showScreen(emptyList())
+        compose.onNodeWithText("+ 구독 추가").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("ChatGPT"))
+        compose.onNodeWithText("ChatGPT").performClick()
+
+        compose.onNodeWithText("ChatGPT").assertIsDisplayed()
+        compose.onNodeWithText("월 결제액 (원)").assertExists()
+        compose.onNodeWithText("서비스 변경").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("기타 서비스"))
+        compose.onNodeWithText("기타 서비스").performClick()
+        compose.onNodeWithText("서비스명").assertExists()
+    }
+
+    private fun showScreen(records: List<Subscription>, onOpenDetail: (String) -> Unit = {}) {
+        compose.setContent {
+            SubOptimizerTheme {
+                SubscriptionScreen(
+                    onBack = {},
+                    onOpenDetail = onOpenDetail,
+                    initiallyShowRegistration = false,
+                    onRegistrationVisibilityChanged = {},
+                    onWriteInProgressChanged = {},
+                    today = today,
+                    listState = rememberLazyListState(),
+                    store = SubscriptionStore(LocalContext.current),
+                    savedSubscriptions = SavedSubscriptions.Loaded(records),
+                    onRetrySubscriptions = {}
+                )
+            }
+        }
+    }
+}

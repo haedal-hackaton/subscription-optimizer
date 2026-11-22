@@ -179,7 +179,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val showsTabs = detailSubscriptionId == null && (
-                    page == DashboardPage.HOME || page == DashboardPage.SUBSCRIPTIONS || page == DashboardPage.ANALYSIS
+                    page == DashboardPage.HOME || page == DashboardPage.ANALYSIS ||
+                        (page == DashboardPage.SUBSCRIPTIONS && !openRegistration)
                 )
                 val colors = dashboardColors()
                 Scaffold(
@@ -224,15 +225,15 @@ class MainActivity : ComponentActivity() {
                                 if (id == null) {
                                     SubscriptionScreen(
                                         onBack = { page = DashboardPage.HOME },
-                                        onOpenUsage = { page = DashboardPage.ANALYSIS },
                                         onOpenDetail = { openDetail(it, DashboardPage.SUBSCRIPTIONS) },
                                         initiallyShowRegistration = openRegistration,
+                                        onRegistrationVisibilityChanged = { openRegistration = it },
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
+                                        today = today,
                                         listState = subscriptionListState,
                                         store = store,
                                         savedSubscriptions = subscriptions,
-                                        usageState = usageState,
-                                        onRefreshUsage = ::refreshUsage
+                                        onRetrySubscriptions = { loadAttempt++ }
                                     )
                                 } else {
                                     SubscriptionDetailScreen(

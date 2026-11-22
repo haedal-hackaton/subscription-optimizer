@@ -437,7 +437,7 @@ internal fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter:
     }
 }
 
-internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK }
+internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK, MORE }
 
 @Composable
 internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: String? = null) {
@@ -483,6 +483,11 @@ internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: Str
                 }
                 DashboardGlyph.ARROW -> outline(color, 9f, 6f, 15f, 12f, 9f, 18f)
                 DashboardGlyph.BACK -> outline(color, 15f, 6f, 9f, 12f, 15f, 18f)
+                DashboardGlyph.MORE -> {
+                    drawCircle(color, radius = 1.6f, center = Offset(12f, 6f))
+                    drawCircle(color, radius = 1.6f, center = Offset(12f, 12f))
+                    drawCircle(color, radius = 1.6f, center = Offset(12f, 18f))
+                }
             }
         }
     }
