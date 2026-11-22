@@ -3,8 +3,7 @@ package com.example.suboptimizer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -15,22 +14,36 @@ import java.util.Locale
 @Composable
 internal fun SubscriptionDetailScreen(
     subscriptionId: String,
+    store: SubscriptionStore,
     savedSubscriptions: SavedSubscriptions,
     usageState: UsageQueryState,
     usageSettingsError: String?,
     onBack: () -> Unit,
+    onWriteInProgressChanged: (Boolean) -> Unit,
     onRefreshUsage: () -> Unit,
     onOpenUsageSettings: () -> Unit,
     onRetrySubscriptions: () -> Unit
 ) {
     val colors = dashboardColors()
     val formatter = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
+    var savingBenefit by remember { mutableStateOf(false) }
+    val subscription = (savedSubscriptions as? SavedSubscriptions.Loaded)
+        ?.records?.firstOrNull { it.id == subscriptionId }
+    val service = CatalogService.fromId(subscription?.catalogServiceId)
+    val benefitItems = if (subscription != null && service == CatalogService.COUPANG_WOW) {
+        rememberWowBenefitItems(subscription, store) { writing ->
+            savingBenefit = writing
+            onWriteInProgressChanged(writing)
+        }
+    } else {
+        null
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { DashboardPageHeader("구독 상세", onBack = onBack) }
+        item { DashboardPageHeader("구독 상세", onBack = onBack, backEnabled = !savingBenefit) }
 
         when (savedSubscriptions) {
             SavedSubscriptions.Loading -> item {
@@ -46,13 +59,11 @@ internal fun SubscriptionDetailScreen(
                 }
             }
             is SavedSubscriptions.Loaded -> {
-                val subscription = savedSubscriptions.records.firstOrNull { it.id == subscriptionId }
                 if (subscription == null) {
                     item {
                         DashboardCard { Text("이 구독을 찾을 수 없어요.", color = colors.muted) }
                     }
                 } else {
-                    val service = CatalogService.fromId(subscription.catalogServiceId)
                     item {
                         DashboardCard {
                             Row(
@@ -79,9 +90,14 @@ internal fun SubscriptionDetailScreen(
                             DetailRow("등록한 다음 결제일", subscription.nextPaymentDate.toString())
                         }
                     }
-                    item {
-                        LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
+                    val isWow = service == CatalogService.COUPANG_WOW
+                    val showUsage = !isWow || !subscription.appPackageName.isNullOrBlank()
+                    if (showUsage) {
+                        item {
+                            LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
+                        }
                     }
+                    benefitItems?.invoke(this)
                     item {
                         DashboardCard(containerColor = colors.tile) {
                             Text("수집 범위", style = MaterialTheme.typography.titleMedium)
@@ -89,13 +105,15 @@ internal fun SubscriptionDetailScreen(
                                 service?.usageGuide ?: "연결한 Android 앱의 전면 사용 시간을 표시해요.",
                                 color = colors.muted
                             )
-                            Text(
-                                "조회한 날은 조회 시점까지 집계해요. Android 기록 보관 기간이나 누락으로 " +
-                                    "일부 날짜의 기록이 없을 수 있어요. Android 전면 사용 시간에는 " +
-                                    "백그라운드 재생이나 다른 기기에서 이용한 시간이 포함되지 않아요.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.muted
-                            )
+                            if (showUsage) {
+                                Text(
+                                    "조회한 날은 조회 시점까지 집계해요. Android 기록 보관 기간이나 누락으로 " +
+                                        "일부 날짜의 기록이 없을 수 있어요. Android 전면 사용 시간에는 " +
+                                        "백그라운드 재생이나 다른 기기에서 이용한 시간이 포함되지 않아요.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted
+                                )
+                            }
                         }
                     }
                 }

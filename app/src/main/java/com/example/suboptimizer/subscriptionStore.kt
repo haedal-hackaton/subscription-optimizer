@@ -89,8 +89,15 @@ class SubscriptionStore internal constructor(
         dataStore.edit { preferences ->
             val current = decode(preferences[subscriptionsKey])
 
-            require(current.any { it.id == subscription.id }) {
+            val previous = requireNotNull(current.firstOrNull { it.id == subscription.id }) {
                 "수정할 구독 정보를 찾을 수 없습니다."
+            }
+            if (previous.catalogServiceId == CatalogService.COUPANG_WOW.id &&
+                subscription.catalogServiceId != previous.catalogServiceId
+            ) {
+                require(preferences[wowBenefitsKey(subscription.id)] == null) {
+                    "와우 혜택 기록이 남아 있어 서비스를 바꿀 수 없어요. 별도 구독을 등록하거나 혜택 기록을 먼저 정리해 주세요."
+                }
             }
 
             val updated = current.map { existing ->
@@ -111,6 +118,72 @@ class SubscriptionStore internal constructor(
 
             preferences[subscriptionsKey] = encode(
                 current.filterNot { it.id == subscriptionId }
+            )
+            preferences.remove(wowBenefitsKey(subscriptionId))
+        }
+    }
+
+    internal fun wowBenefits(subscriptionId: String): Flow<List<WowBenefit>> =
+        dataStore.data
+            .map { it[wowBenefitsKey(subscriptionId)] }
+            .distinctUntilChanged()
+            .map(::decodeWowBenefits)
+
+    internal suspend fun saveWowBenefit(subscriptionId: String, record: WowBenefit, isEdit: Boolean) {
+        editWowBenefits(subscriptionId) { records ->
+            val exists = records.any { it.id == record.id }
+            if (isEdit) {
+                require(exists) { "수정할 혜택 기록을 찾을 수 없어요." }
+                records.map { if (it.id == record.id) record else it }
+            } else {
+                require(!exists) { "이미 저장한 혜택 기록이에요." }
+                records + record
+            }
+        }
+    }
+
+    internal suspend fun deleteWowBenefit(subscriptionId: String, recordId: String) {
+        editWowBenefits(subscriptionId) { records -> records.filterNot { it.id == recordId } }
+    }
+
+    private suspend fun editWowBenefits(
+        subscriptionId: String,
+        editRecords: (List<WowBenefit>) -> List<WowBenefit>
+    ) {
+        dataStore.edit { preferences ->
+            val subscription = decode(preferences[subscriptionsKey]).firstOrNull { it.id == subscriptionId }
+            require(subscription?.catalogServiceId == CatalogService.COUPANG_WOW.id) {
+                "쿠팡 와우 구독 정보를 찾을 수 없어요."
+            }
+            val key = wowBenefitsKey(subscriptionId)
+            val updated = editRecords(decodeWowBenefits(preferences[key]))
+            if (updated.isEmpty()) preferences.remove(key)
+            else preferences[key] = encodeWowBenefits(updated)
+        }
+    }
+
+    private fun wowBenefitsKey(subscriptionId: String) = stringPreferencesKey("wow_benefits_$subscriptionId")
+
+    private fun encodeWowBenefits(records: List<WowBenefit>): String =
+        JSONArray().apply {
+            for (record in records) {
+                put(JSONObject().apply {
+                    put("id", record.id)
+                    put("date", record.date.toString())
+                    put("amountWon", record.amountWon.toString())
+                })
+            }
+        }.toString()
+
+    private fun decodeWowBenefits(raw: String?): List<WowBenefit> {
+        if (raw == null) return emptyList()
+        val records = JSONArray(raw)
+        return List(records.length()) { index ->
+            val item = records.getJSONObject(index)
+            WowBenefit(
+                date = LocalDate.parse(item.getString("date")),
+                amountWon = item.getString("amountWon").toLong(),
+                id = item.getString("id")
             )
         }
     }

@@ -102,7 +102,7 @@ internal fun SubscriptionScreen(
             text = {
                 Text(
                     "'${target.serviceName}' 등록 정보를 삭제할까요?\n\n" +
-                            "앱에 저장한 정보만 삭제합니다. " +
+                            "앱에 저장한 구독 정보와 연결된 혜택 기록을 삭제합니다. " +
                             "실제 서비스 구독은 해지되지 않습니다."
                 )
             },

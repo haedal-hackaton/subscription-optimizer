@@ -28,7 +28,10 @@ internal enum class CatalogService(
         "연결한 Android 앱의 전면 사용 시간만 표시합니다. 청취 시간·공식 계정 연동은 아직 지원하지 않습니다.",
         CatalogApp("Spotify", "com.spotify.music")
     ),
-    COUPANG_WOW("coupang_wow", "쿠팡 와우", SHOPPING_LIMIT),
+    COUPANG_WOW(
+        "coupang_wow", "쿠팡 와우",
+        "와우 회원 할인액을 직접 기록할 수 있어요. 주문·적립 내역은 자동으로 가져오지 않습니다."
+    ),
     NAVER_PLUS("naver_plus", "네이버플러스", SHOPPING_LIMIT),
     CHATGPT(
         "chatgpt", "ChatGPT", FOREGROUND_USAGE,

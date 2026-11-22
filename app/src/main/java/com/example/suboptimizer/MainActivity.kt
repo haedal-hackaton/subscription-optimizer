@@ -172,10 +172,12 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     SubscriptionDetailScreen(
                                         subscriptionId = id,
+                                        store = store,
                                         savedSubscriptions = subscriptions,
                                         usageState = usageState,
                                         usageSettingsError = usageSettingsError,
                                         onBack = { detailSubscriptionId = null },
+                                        onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         onRefreshUsage = ::refreshUsage,
                                         onOpenUsageSettings = ::openUsageSettings,
                                         onRetrySubscriptions = { loadAttempt++ }

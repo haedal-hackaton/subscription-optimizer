@@ -1,18 +1,30 @@
 package com.example.suboptimizer
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.suboptimizer.ui.theme.SubOptimizerTheme
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,20 +75,55 @@ class SubscriptionDetailScreenTest {
         compose.runOnIdle { assertTrue(backClicked) }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun wowDetailShowsZeroOnlyAfterARecordIsSaved() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("wow-detail", ".preferences_pb", context.cacheDir)
+        val job = Job()
+        try {
+            val store = SubscriptionStore(
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+            )
+            val wow = Subscription(
+                "쿠팡 와우", 7890, BillingCycle.MONTHLY, LocalDate.now().plusDays(1),
+                catalogServiceId = CatalogService.COUPANG_WOW.id
+            )
+            runBlocking { store.add(wow) }
+            showDetail(wow.id, listOf(wow), UsageQueryState.AccessDenied, testStore = store)
+
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("쿠팡 와우 혜택"))
+            compose.waitUntilAtLeastOneExists(hasText("혜택 기록 없음"), timeoutMillis = 5_000)
+            compose.onNodeWithText("0원").assertDoesNotExist()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("혜택 기록 추가"))
+            compose.onNodeWithText("혜택 기록 추가").performClick()
+            compose.onNode(hasSetTextAction() and hasText("와우 회원 할인액 (원)")).performTextInput("0")
+            compose.onNodeWithText("저장").performClick()
+            compose.waitUntilAtLeastOneExists(hasText("0원"), timeoutMillis = 5_000)
+            compose.onNodeWithText("혜택 기록 없음").assertDoesNotExist()
+        } finally {
+            runBlocking { job.cancelAndJoin() }
+            file.delete()
+        }
+    }
+
     private fun showDetail(
         id: String,
         records: List<Subscription>,
         usageState: UsageQueryState,
+        testStore: SubscriptionStore? = null,
         onBack: () -> Unit = {}
     ) {
         compose.setContent {
             SubOptimizerTheme {
                 SubscriptionDetailScreen(
                     subscriptionId = id,
+                    store = testStore ?: SubscriptionStore(LocalContext.current),
                     savedSubscriptions = SavedSubscriptions.Loaded(records),
                     usageState = usageState,
                     usageSettingsError = null,
                     onBack = onBack,
+                    onWriteInProgressChanged = {},
                     onRefreshUsage = {},
                     onOpenUsageSettings = {},
                     onRetrySubscriptions = {}
