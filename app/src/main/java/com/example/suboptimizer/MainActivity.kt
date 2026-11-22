@@ -43,10 +43,11 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
     private var zone by mutableStateOf(ZoneId.systemDefault())
-    private var coupangAccessGranted by mutableStateOf(false)
+    private var notificationAccessGranted by mutableStateOf(false)
     private var coupangSettingsMessage by mutableStateOf<String?>(null)
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
+    private val spotifyPlaybackStore by lazy { SpotifyPlaybackStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
     private var usageHistory by mutableStateOf<Map<CatalogService, List<ObservedUsageDay>>>(emptyMap())
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val coupangConnected by CoupangNotificationListener.connected.collectAsState()
-                val coupangMonitoring = CoupangMonitoring(coupangSnapshot, coupangAccessGranted, coupangConnected, today, zone)
+                val coupangMonitoring = CoupangMonitoring(coupangSnapshot, notificationAccessGranted, coupangConnected, today, zone)
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
@@ -243,6 +244,15 @@ class MainActivity : ComponentActivity() {
                                         coupangMonitoring = coupangMonitoring,
                                         usageSummaries = usageSummaries,
                                         usageHistoryError = usageHistoryError,
+                                        spotifyPlaybackCard = {
+                                            SpotifyPlaybackCard(spotifyPlaybackStore, notificationAccessGranted, today) {
+                                                if (!openNotificationListenerSettings()) {
+                                                    Toast.makeText(
+                                                        this@MainActivity, "알림 접근 설정을 열 수 없어요.", Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }
+                                        },
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
@@ -320,7 +330,11 @@ class MainActivity : ComponentActivity() {
                     onSetEnabled = { enabled ->
                         updateCoupangSettings { coupangStore.setEnabled(enabled, observationStartIfConnected()) }
                     },
-                    onOpenAccess = ::openCoupangNotificationSettings,
+                    onOpenAccess = {
+                        if (!openNotificationListenerSettings()) {
+                            coupangSettingsMessage = "기기에서 알림 접근 설정을 열 수 없어요."
+                        }
+                    },
                     onClearHistory = {
                         updateCoupangSettings { coupangStore.clearHistory(observationStartIfConnected()) }
                     }
@@ -389,14 +403,14 @@ class MainActivity : ComponentActivity() {
         val currentZone = ZoneId.systemDefault()
         today = LocalDate.now(currentZone)
         zone = currentZone
-        coupangAccessGranted = hasCoupangNotificationAccess(this)
+        notificationAccessGranted = hasNotificationListenerAccess(this)
         refreshPaymentReminders()
         refreshUsage()
     }
 
     private fun observationStartIfConnected(): Long? =
         System.currentTimeMillis().takeIf {
-            hasCoupangNotificationAccess(this) && CoupangNotificationListener.isBound
+            hasNotificationListenerAccess(this) && CoupangNotificationListener.isBound
         }
 
     private fun updateCoupangSettings(update: suspend () -> Unit) {
@@ -416,13 +430,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openCoupangNotificationSettings() {
+    private fun openNotificationListenerSettings(): Boolean =
         try {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            true
         } catch (_: ActivityNotFoundException) {
-            coupangSettingsMessage = "기기에서 알림 접근 설정을 열 수 없어요."
+            false
         }
-    }
 
     private fun openCoupangReceiptGuide() {
         try {

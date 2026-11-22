@@ -21,6 +21,7 @@ internal fun SubscriptionDetailScreen(
     coupangMonitoring: CoupangMonitoring? = null,
     usageSummaries: Map<CatalogService, WeeklyUsageSummary> = emptyMap(),
     usageHistoryError: Boolean = false,
+    spotifyPlaybackCard: (@Composable () -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -95,13 +96,16 @@ internal fun SubscriptionDetailScreen(
                         }
                     }
                     val isWow = service == CatalogService.COUPANG_WOW
+                    val weeklyService = subscription.weeklyUsageService()
+                    if (weeklyService == CatalogService.SPOTIFY && spotifyPlaybackCard != null) {
+                        item { spotifyPlaybackCard() }
+                    }
                     val showUsage = !isWow || !subscription.appPackageName.isNullOrBlank()
                     if (showUsage) {
                         item {
                             LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
                         }
                     }
-                    val weeklyService = subscription.weeklyUsageService()
                     if (weeklyService != null) {
                         item {
                             UsageHistoryCard(weeklyService, usageSummaries[weeklyService], usageHistoryError, usageState)

@@ -22,12 +22,14 @@ import java.io.IOException
 class CoupangNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { CoupangOrderStore(applicationContext) }
+    private val spotifyPlayback by lazy { SpotifyPlaybackMonitor(this, scope) }
     private var generation = 0
     private var initialization: Job? = null
 
     override fun onListenerConnected() {
         isBound = true
         initializeObservation()
+        spotifyPlayback.start()
     }
 
     private fun initializeObservation() {
@@ -49,6 +51,7 @@ class CoupangNotificationListener : NotificationListenerService() {
         ++generation
         isBound = false
         connection.value = false
+        spotifyPlayback.stop()
         scope.launch {
             try {
                 store.listenerChanged(null)
@@ -87,6 +90,7 @@ class CoupangNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         isBound = false
         connection.value = false
+        spotifyPlayback.stop()
         scope.cancel()
         super.onDestroy()
     }
@@ -99,7 +103,7 @@ class CoupangNotificationListener : NotificationListenerService() {
     }
 }
 
-internal fun hasCoupangNotificationAccess(context: Context): Boolean {
+internal fun hasNotificationListenerAccess(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         val component = ComponentName(context, CoupangNotificationListener::class.java)
         return context.getSystemService(NotificationManager::class.java)

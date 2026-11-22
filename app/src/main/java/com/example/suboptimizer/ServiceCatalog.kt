@@ -29,8 +29,8 @@ internal enum class CatalogService(
     ),
     SPOTIFY(
         "spotify", "Spotify",
-        "연결한 Android 앱을 화면에 띄운 시간을 주별로 표시해요. " +
-            "화면을 끄거나 다른 앱을 쓰는 동안의 재생은 제외돼요. 청취 시간·공식 계정 연동은 아직 지원하지 않습니다.",
+        "Spotify 앱의 전면 사용 시간과 재생 감지로 관측한 시간을 따로 표시해요. " +
+            "공식 계정 연동은 아직 지원하지 않아요.",
         CatalogApp("Spotify", "com.spotify.music"), hasWeeklyUsage = true, supportsUsageReview = false
     ),
     COUPANG_WOW(
