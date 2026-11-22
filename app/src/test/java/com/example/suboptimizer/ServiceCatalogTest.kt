@@ -23,6 +23,11 @@ class ServiceCatalogTest {
     }
 
     @Test
+    fun netflixGuideDescribesWeeklyForegroundUsage() {
+        assertTrue(CatalogService.NETFLIX.usageGuide.contains("주별 전면 사용 추이"))
+    }
+
+    @Test
     fun mapsOnlySupportedForegroundAppsAndListsUnsupportedMetrics() {
         assertEquals(
             setOf("com.google.android.youtube", "com.netflix.mediaclient", "net.cj.cjhv.gs.tving",

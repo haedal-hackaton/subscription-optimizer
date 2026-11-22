@@ -101,8 +101,8 @@ internal fun HomeScreen(
     state: SavedSubscriptions,
     today: LocalDate,
     coupangDecline: CoupangOrderDecline?,
-    youtubeDecline: YouTubeUsageDecline?,
-    onOpenYouTubeDetail: (String) -> Unit,
+    usageDeclines: Map<CatalogService, WeeklyUsageDecline>,
+    onOpenUsageDetail: (String) -> Unit,
     onReceiptGuide: () -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
@@ -195,15 +195,17 @@ internal fun HomeScreen(
                 ) {
                     item { CoupangOrderInsightCard(coupangDecline, onReceiptGuide) }
                 }
-                val youtubeSubscriptions = subscriptions.filter { it.hasLinkedYouTubeUsage() }
-                if (youtubeDecline != null && youtubeSubscriptions.isNotEmpty()) {
-                    val youtubeId = youtubeSubscriptions.singleOrNull()?.id
+                for ((service, usageDecline) in usageDeclines) {
+                    val linkedSubscriptions = subscriptions.filter { it.weeklyUsageService() == service }
+                    if (linkedSubscriptions.isEmpty()) continue
+                    val subscriptionId = linkedSubscriptions.singleOrNull()?.id
                     item {
-                        YouTubeUsageInsightCard(
-                            decline = youtubeDecline,
-                            actionLabel = if (youtubeId != null) "자세히 보기" else "내 구독 보기",
+                        UsageTrendInsightCard(
+                            service = service,
+                            decline = usageDecline,
+                            actionLabel = if (subscriptionId != null) "자세히 보기" else "내 구독 보기",
                             onAction = {
-                                if (youtubeId != null) onOpenYouTubeDetail(youtubeId) else onSubscriptions()
+                                if (subscriptionId != null) onOpenUsageDetail(subscriptionId) else onSubscriptions()
                             }
                         )
                     }

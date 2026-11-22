@@ -48,9 +48,9 @@ class MainActivity : ComponentActivity() {
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
-    private val youtubeUsageStore by lazy { YouTubeUsageHistoryStore(applicationContext) }
-    private var youtubeHistory by mutableStateOf<List<YouTubeUsageDay>?>(null)
-    private var youtubeHistoryError by mutableStateOf(false)
+    private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
+    private var usageHistory by mutableStateOf<Map<CatalogService, List<ObservedUsageDay>>>(emptyMap())
+    private var usageHistoryError by mutableStateOf(false)
     private var usageState by mutableStateOf<UsageQueryState>(UsageQueryState.Loading)
     private var usageSettingsError by mutableStateOf<String?>(null)
     private val usageReader by lazy { DeviceUsageReader(applicationContext) }
@@ -144,13 +144,16 @@ class MainActivity : ComponentActivity() {
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
-                val youtubeSummary = remember(youtubeHistory, today, zone) {
-                    youtubeHistory?.let { youtubeUsageSummary(it, today, zone) }
+                val usageSummaries = remember(usageHistory, today, zone) {
+                    usageHistory.mapValues { (_, history) -> weeklyUsageSummary(history, today, zone) }
                 }
                 val usageWindow = (usageState as? UsageQueryState.Available)?.snapshot?.window
-                val youtubeDecline = youtubeSummary?.decline.takeIf {
-                    !youtubeHistoryError && usageWindow != null &&
-                        usageWindow.zone == zone && usageWindow.dates.last() == today
+                val usageDeclines = if (!usageHistoryError && usageWindow != null &&
+                    usageWindow.zone == zone && usageWindow.dates.last() == today
+                ) {
+                    usageSummaries.mapNotNull { (service, summary) -> summary.decline?.let { service to it } }.toMap()
+                } else {
+                    emptyMap()
                 }
 
                 fun closeDetail() {
@@ -196,8 +199,8 @@ class MainActivity : ComponentActivity() {
                                 state = subscriptions,
                                 today = today,
                                 coupangDecline = decline,
-                                youtubeDecline = youtubeDecline,
-                                onOpenYouTubeDetail = { openDetail(it, DashboardPage.HOME) },
+                                usageDeclines = usageDeclines,
+                                onOpenUsageDetail = { openDetail(it, DashboardPage.HOME) },
                                 onReceiptGuide = ::openCoupangReceiptGuide,
                                 onAdd = {
                                     openRegistration = true
@@ -236,8 +239,8 @@ class MainActivity : ComponentActivity() {
                                         usageState = usageState,
                                         usageSettingsError = usageSettingsError,
                                         coupangMonitoring = coupangMonitoring,
-                                        youtubeSummary = youtubeSummary,
-                                        youtubeHistoryError = youtubeHistoryError,
+                                        usageSummaries = usageSummaries,
+                                        usageHistoryError = usageHistoryError,
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
@@ -463,25 +466,23 @@ class MainActivity : ComponentActivity() {
         usageState = UsageQueryState.Loading
         refreshJob = lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { usageReader.read() }
-            youtubeHistoryError = false
-            youtubeHistory = if (result is UsageQueryState.Available) {
+            usageHistoryError = false
+            usageHistory = if (result is UsageQueryState.Available) {
                 try {
                     withContext(Dispatchers.IO) {
-                        if (subscriptionStore.subscriptions.first().any { it.hasLinkedYouTubeUsage() }) {
-                            youtubeUsageStore.record(result.snapshot)
-                            youtubeUsageStore.history.first()
-                        } else {
-                            null
-                        }
+                        val services = subscriptionStore.subscriptions.first()
+                            .mapNotNull(Subscription::weeklyUsageService)
+                            .toSet()
+                        usageHistoryStore.record(result.snapshot, services)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    youtubeHistoryError = true
-                    null
+                    usageHistoryError = true
+                    emptyMap()
                 }
             } else {
-                null
+                emptyMap()
             }
             usageState = result
         }

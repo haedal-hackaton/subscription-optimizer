@@ -9,16 +9,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun YouTubeUsageHistoryCard(
-    summary: YouTubeUsageSummary?,
+internal fun UsageHistoryCard(
+    service: CatalogService,
+    summary: WeeklyUsageSummary?,
     historyError: Boolean,
     usageState: UsageQueryState
 ) {
     val colors = dashboardColors()
+    val appName = requireNotNull(service.app).displayName
     DashboardCard {
-        Text("YouTube 전면 사용 추이", style = MaterialTheme.typography.titleLarge)
+        Text("$appName 전면 사용 추이", style = MaterialTheme.typography.titleLarge)
         Text(
-            "앱을 열거나 새로고침하면 조회한 YouTube 전면 사용 시간을 날짜별로 이 기기에 저장해요. " +
+            "앱을 열거나 새로고침하면 조회한 $appName 전면 사용 시간을 날짜별로 이 기기에 저장해요. " +
                 "오늘은 주별 비교에서 제외해요.",
             color = colors.muted,
             style = MaterialTheme.typography.bodySmall
@@ -33,7 +35,7 @@ internal fun YouTubeUsageHistoryCard(
                 color = colors.muted
             )
             usageState == UsageQueryState.Loading ->
-                Text("YouTube 사용 기록을 조회하고 있어요.", color = colors.muted)
+                Text("$appName 사용 기록을 조회하고 있어요.", color = colors.muted)
             historyError -> Text(
                 "저장한 YouTube 사용 기록을 읽거나 갱신하지 못했어요.",
                 color = colors.urgent
@@ -77,14 +79,16 @@ internal fun YouTubeUsageHistoryCard(
 }
 
 @Composable
-internal fun YouTubeUsageInsightCard(
-    decline: YouTubeUsageDecline,
+internal fun UsageTrendInsightCard(
+    service: CatalogService,
+    decline: WeeklyUsageDecline,
     actionLabel: String,
     onAction: () -> Unit
 ) {
+    val appName = requireNotNull(service.app).displayName
     ReviewInsightCard(
-        title = "YouTube Premium 구독을 점검해 보세요",
-        evidence = "최근 3주 동안 같은 요일 ${decline.matchedDays}일의 YouTube 앱 전면 사용 시간이 " +
+        title = "${service.displayName} 구독을 점검해 보세요",
+        evidence = "최근 3주 동안 같은 요일 ${decline.matchedDays}일의 $appName 앱 전면 사용 시간이 " +
             decline.weeklyMillis.joinToString(" → ", transform = ::formatUsageDuration) + "로 줄었어요.",
         guidance = "이 기기에서 조회한 전면 사용 시간 기준이에요. 영상 재생이나 다른 기기의 이용은 포함하지 않아요.",
         actionLabel = actionLabel,

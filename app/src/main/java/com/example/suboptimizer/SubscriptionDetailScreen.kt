@@ -19,8 +19,8 @@ internal fun SubscriptionDetailScreen(
     usageState: UsageQueryState,
     usageSettingsError: String?,
     coupangMonitoring: CoupangMonitoring? = null,
-    youtubeSummary: YouTubeUsageSummary? = null,
-    youtubeHistoryError: Boolean = false,
+    usageSummaries: Map<CatalogService, WeeklyUsageSummary> = emptyMap(),
+    usageHistoryError: Boolean = false,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -101,8 +101,11 @@ internal fun SubscriptionDetailScreen(
                             LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
                         }
                     }
-                    if (subscription.hasLinkedYouTubeUsage()) {
-                        item { YouTubeUsageHistoryCard(youtubeSummary, youtubeHistoryError, usageState) }
+                    val weeklyService = subscription.weeklyUsageService()
+                    if (weeklyService != null) {
+                        item {
+                            UsageHistoryCard(weeklyService, usageSummaries[weeklyService], usageHistoryError, usageState)
+                        }
                     }
                     if (isWow && coupangMonitoring != null) {
                         item { CoupangOrderActivityCard(coupangMonitoring, onOpenCoupangSettings) }

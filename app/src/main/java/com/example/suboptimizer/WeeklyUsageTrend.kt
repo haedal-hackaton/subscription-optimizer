@@ -3,40 +3,38 @@ package com.example.suboptimizer
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal const val YOUTUBE_PACKAGE_NAME = "com.google.android.youtube"
-
-internal data class YouTubeUsageDay(val date: LocalDate, val zoneId: String, val foregroundMillis: Long) {
+internal data class ObservedUsageDay(val date: LocalDate, val zoneId: String, val foregroundMillis: Long) {
     init {
         require(foregroundMillis > 0)
     }
 }
 
-internal data class YouTubeUsageWeek(
+internal data class ObservedUsageWeek(
     val start: LocalDate,
     val endInclusive: LocalDate,
     val observedDays: Int,
     val observedMillis: Long?
 )
 
-internal data class YouTubeUsageDecline(val matchedDays: Int, val weeklyMillis: List<Long>)
+internal data class WeeklyUsageDecline(val matchedDays: Int, val weeklyMillis: List<Long>)
 
-internal data class YouTubeUsageSummary(val weeks: List<YouTubeUsageWeek>, val decline: YouTubeUsageDecline?)
+internal data class WeeklyUsageSummary(val weeks: List<ObservedUsageWeek>, val decline: WeeklyUsageDecline?)
 
-internal fun Subscription.hasLinkedYouTubeUsage(): Boolean =
-    catalogServiceId == CatalogService.YOUTUBE_PREMIUM.id && appPackageName == YOUTUBE_PACKAGE_NAME
+internal fun Subscription.weeklyUsageService(): CatalogService? =
+    CatalogService.fromId(catalogServiceId)?.takeIf { it.hasWeeklyUsage && it.app?.packageName == appPackageName }
 
-internal fun completedYouTubeUsage(snapshot: UsageSnapshot): List<YouTubeUsageDay> {
-    val daily = snapshot.dailyByPackage[YOUTUBE_PACKAGE_NAME] ?: return emptyList()
+internal fun completedUsage(snapshot: UsageSnapshot, packageName: String): List<ObservedUsageDay> {
+    val daily = snapshot.dailyByPackage[packageName] ?: return emptyList()
     return snapshot.window.dates.dropLast(1).mapIndexedNotNull { index, date ->
-        daily.getOrNull(index)?.takeIf { it > 0 }?.let { YouTubeUsageDay(date, snapshot.window.zone.id, it) }
+        daily.getOrNull(index)?.takeIf { it > 0 }?.let { ObservedUsageDay(date, snapshot.window.zone.id, it) }
     }
 }
 
-internal fun youtubeUsageSummary(
-    archive: List<YouTubeUsageDay>,
+internal fun weeklyUsageSummary(
+    archive: List<ObservedUsageDay>,
     today: LocalDate,
     zone: ZoneId
-): YouTubeUsageSummary {
+): WeeklyUsageSummary {
     val records = archive.filter { it.zoneId == zone.id }.associateBy { it.date }
     val oldest = today.minusDays(21)
     val daysByWeek = List(3) { week ->
@@ -45,7 +43,7 @@ internal fun youtubeUsageSummary(
     val weeks = daysByWeek.mapIndexed { index, days ->
         val start = oldest.plusDays(index * 7L)
         val observed = days.filterNotNull()
-        YouTubeUsageWeek(
+        ObservedUsageWeek(
             start, start.plusDays(6), observed.size, observed.takeIf { it.isNotEmpty() }?.sum()
         )
     }
@@ -58,9 +56,9 @@ internal fun youtubeUsageSummary(
         observedTotals.zipWithNext().all { (earlier, later) -> earlier > later }
     val matchedTotalsDecline = matchedTotals.zipWithNext().all { (earlier, later) -> earlier - later >= 60_000L }
     val decline = if (commonOffsets.size >= 4 && observedTotalsDecline && matchedTotalsDecline) {
-        YouTubeUsageDecline(commonOffsets.size, matchedTotals)
+        WeeklyUsageDecline(commonOffsets.size, matchedTotals)
     } else {
         null
     }
-    return YouTubeUsageSummary(weeks, decline)
+    return WeeklyUsageSummary(weeks, decline)
 }

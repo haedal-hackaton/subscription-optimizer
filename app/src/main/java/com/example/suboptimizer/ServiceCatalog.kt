@@ -2,6 +2,7 @@ package com.example.suboptimizer
 
 private const val FOREGROUND_USAGE = "연결한 Android 앱의 전면 사용 시간을 표시합니다."
 private const val SHOPPING_LIMIT = "주문·적립 분석은 아직 지원하지 않습니다."
+internal const val YOUTUBE_PACKAGE_NAME = "com.google.android.youtube"
 
 internal data class CatalogApp(val displayName: String, val packageName: String)
 
@@ -9,15 +10,16 @@ internal enum class CatalogService(
     val id: String,
     val displayName: String,
     val usageGuide: String,
-    val app: CatalogApp? = null
+    val app: CatalogApp? = null,
+    val hasWeeklyUsage: Boolean = false
 ) {
     YOUTUBE_PREMIUM(
         "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
-        CatalogApp("YouTube", YOUTUBE_PACKAGE_NAME)
+        CatalogApp("YouTube", YOUTUBE_PACKAGE_NAME), hasWeeklyUsage = true
     ),
     NETFLIX(
-        "netflix", "Netflix", FOREGROUND_USAGE,
-        CatalogApp("Netflix", "com.netflix.mediaclient")
+        "netflix", "Netflix", "$FOREGROUND_USAGE 주별 전면 사용 추이도 확인할 수 있어요.",
+        CatalogApp("Netflix", "com.netflix.mediaclient"), hasWeeklyUsage = true
     ),
     TVING(
         "tving", "TVING", FOREGROUND_USAGE,
