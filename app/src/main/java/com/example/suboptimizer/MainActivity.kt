@@ -145,7 +145,9 @@ class MainActivity : ComponentActivity() {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
                 val usageSummaries = remember(usageHistory, today, zone) {
-                    usageHistory.mapValues { (_, history) -> weeklyUsageSummary(history, today, zone) }
+                    usageHistory.mapValues { (service, history) ->
+                        weeklyUsageSummary(history, today, zone, detectDecline = service.supportsUsageReview)
+                    }
                 }
                 val usageWindow = (usageState as? UsageQueryState.Available)?.snapshot?.window
                 val usageDeclines = if (!usageHistoryError && usageWindow != null &&

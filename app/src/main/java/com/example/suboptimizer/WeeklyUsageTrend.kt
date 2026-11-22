@@ -33,7 +33,8 @@ internal fun completedUsage(snapshot: UsageSnapshot, packageName: String): List<
 internal fun weeklyUsageSummary(
     archive: List<ObservedUsageDay>,
     today: LocalDate,
-    zone: ZoneId
+    zone: ZoneId,
+    detectDecline: Boolean = true
 ): WeeklyUsageSummary {
     val records = archive.filter { it.zoneId == zone.id }.associateBy { it.date }
     val oldest = today.minusDays(21)
@@ -47,6 +48,7 @@ internal fun weeklyUsageSummary(
             start, start.plusDays(6), observed.size, observed.takeIf { it.isNotEmpty() }?.sum()
         )
     }
+    if (!detectDecline) return WeeklyUsageSummary(weeks, decline = null)
 
     // Compare the same weekdays, keeping missing observations out of the comparison.
     val commonOffsets = (0..6).filter { offset -> daysByWeek.all { it[offset] != null } }

@@ -87,7 +87,7 @@ class WeeklyUsageTrendTest {
         assertNull(netflix.copy(appPackageName = null).weeklyUsageService())
         assertNull(netflix.copy(appPackageName = YOUTUBE_PACKAGE_NAME).weeklyUsageService())
         assertNull(linked.copy(catalogServiceId = CatalogService.NETFLIX.id).weeklyUsageService())
-        assertNull(linked.copy(catalogServiceId = CatalogService.SPOTIFY.id, appPackageName = "com.spotify.music").weeklyUsageService())
+        assertNull(linked.copy(catalogServiceId = CatalogService.MICROSOFT_365.id).weeklyUsageService())
     }
 
     @Test
@@ -100,6 +100,33 @@ class WeeklyUsageTrendTest {
         assertEquals(CatalogService.CHATGPT, chatGpt.weeklyUsageService())
         assertNull(chatGpt.copy(appPackageName = "com.android.chrome").weeklyUsageService())
         assertNull(chatGpt.copy(catalogServiceId = null).weeklyUsageService())
+    }
+
+    @Test
+    fun linksSpotifyWeeklyUsageOnlyToTheOfficialApp() {
+        val spotify = Subscription(
+            "Spotify", 10_000L, BillingCycle.MONTHLY, today,
+            appPackageName = "com.spotify.music", catalogServiceId = CatalogService.SPOTIFY.id
+        )
+
+        assertEquals(CatalogService.SPOTIFY, spotify.weeklyUsageService())
+        assertNull(spotify.copy(appPackageName = YOUTUBE_PACKAGE_NAME).weeklyUsageService())
+        assertNull(spotify.copy(catalogServiceId = null).weeklyUsageService())
+    }
+
+    @Test
+    fun spotifyKeepsMeasuredWeeklyTotalsWithoutAnInsightEvenWhenTimeDrops() {
+        val archive = (0..2).flatMap { week -> entries(week, 0..3, (9L - week * 2L) * 60_000L) }
+        val spotify = weeklyUsageSummary(
+            archive, today, ZoneOffset.UTC, detectDecline = CatalogService.SPOTIFY.supportsUsageReview
+        )
+        val youtube = weeklyUsageSummary(
+            archive, today, ZoneOffset.UTC, detectDecline = CatalogService.YOUTUBE_PREMIUM.supportsUsageReview
+        )
+
+        assertEquals(listOf(2_160_000L, 1_680_000L, 1_200_000L), spotify.weeks.map { it.observedMillis })
+        assertNull(spotify.decline)
+        assertEquals(4, youtube.decline?.matchedDays)
     }
 
     private fun entries(week: Int, offsets: IntRange, millis: Long): List<ObservedUsageDay> =

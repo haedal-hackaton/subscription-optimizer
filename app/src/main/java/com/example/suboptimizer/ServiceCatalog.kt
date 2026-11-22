@@ -12,7 +12,8 @@ internal enum class CatalogService(
     val displayName: String,
     val usageGuide: String,
     val app: CatalogApp? = null,
-    val hasWeeklyUsage: Boolean = false
+    val hasWeeklyUsage: Boolean = false,
+    val supportsUsageReview: Boolean = hasWeeklyUsage
 ) {
     YOUTUBE_PREMIUM(
         "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
@@ -28,8 +29,9 @@ internal enum class CatalogService(
     ),
     SPOTIFY(
         "spotify", "Spotify",
-        "연결한 Android 앱의 전면 사용 시간만 표시합니다. 청취 시간·공식 계정 연동은 아직 지원하지 않습니다.",
-        CatalogApp("Spotify", "com.spotify.music")
+        "연결한 Android 앱을 화면에 띄운 시간을 주별로 표시해요. " +
+            "화면을 끄거나 다른 앱을 쓰는 동안의 재생은 제외돼요. 청취 시간·공식 계정 연동은 아직 지원하지 않습니다.",
+        CatalogApp("Spotify", "com.spotify.music"), hasWeeklyUsage = true, supportsUsageReview = false
     ),
     COUPANG_WOW(
         "coupang_wow", "쿠팡 와우",
