@@ -9,9 +9,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.security.KeyStore
 import java.security.GeneralSecurityException
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -30,22 +33,30 @@ internal data class MyBoxReading(val quota: MyBoxQuota, val checkedAtMillis: Lon
 internal data class MyBoxStorage(
     val connected: Boolean,
     val automatic: MyBoxReading?,
-    val manual: MyBoxReading?
+    val manual: MyBoxReading?,
+    val officialHistory: Map<LocalDate, MyBoxReading>
 )
 
 internal class MyBoxStore(
     private val store: DataStore<Preferences>,
     private val credentials: MyBoxTokenCipher,
+    private val now: () -> Long = System::currentTimeMillis,
     private val fetchQuota: suspend (String) -> MyBoxQuota = ::fetchMyBoxQuota
 ) {
     constructor(context: Context) : this(context.applicationContext.myBoxDataStore, MyBoxTokenCipher())
 
     private val tokenKey = stringPreferencesKey("encrypted_token")
+    private val apiHistoryKey = stringSetPreferencesKey("api_daily_history")
     private val apiReading = MyBoxReadingKeys("api")
     private val manualReading = MyBoxReadingKeys("manual")
 
     val storage = store.data.map { preferences ->
-        MyBoxStorage(preferences[tokenKey] != null, apiReading.read(preferences), manualReading.read(preferences))
+        MyBoxStorage(
+            preferences[tokenKey] != null,
+            apiReading.read(preferences),
+            manualReading.read(preferences),
+            readOfficialHistory(preferences, ZoneId.systemDefault())
+        )
     }
 
     suspend fun connect(input: String) {
@@ -54,7 +65,8 @@ internal class MyBoxStore(
         val encoded = withContext(Dispatchers.IO) { credentials.encrypt(token) }
         store.edit { preferences ->
             preferences[tokenKey] = encoded
-            apiReading.write(preferences, MyBoxReading(quota, System.currentTimeMillis()))
+            // The quota endpoint does not identify the account for a newly entered token.
+            writeOfficialReading(preferences, quota, emptyMap(), ZoneId.systemDefault())
         }
     }
 
@@ -63,28 +75,58 @@ internal class MyBoxStore(
         val encoded = preferences[tokenKey] ?: return
         val previous = apiReading.read(preferences)
         if (onlyIfStale && previous != null &&
-            System.currentTimeMillis() - previous.checkedAtMillis in 0 until AUTO_REFRESH_AFTER_MILLIS
+            now() - previous.checkedAtMillis in 0 until AUTO_REFRESH_AFTER_MILLIS
         ) return
         val token = withContext(Dispatchers.IO) { credentials.decrypt(encoded) }
         val quota = fetchQuota(token)
-        store.edit {
-            if (it[tokenKey] == encoded) apiReading.write(it, MyBoxReading(quota, System.currentTimeMillis()))
+        store.edit { current ->
+            if (current[tokenKey] == encoded) {
+                val zone = ZoneId.systemDefault()
+                writeOfficialReading(current, quota, readOfficialHistory(current, zone), zone)
+            }
         }
     }
 
     suspend fun disconnect() {
         store.edit {
             it.remove(tokenKey)
+            it.remove(apiHistoryKey)
             apiReading.clear(it)
         }
     }
 
     suspend fun saveManual(quota: MyBoxQuota) {
-        store.edit { manualReading.write(it, MyBoxReading(quota, System.currentTimeMillis())) }
+        store.edit { manualReading.write(it, MyBoxReading(quota, now())) }
     }
 
     suspend fun clearManual() {
         store.edit { manualReading.clear(it) }
+    }
+
+    private fun readOfficialHistory(preferences: Preferences, zone: ZoneId): Map<LocalDate, MyBoxReading> {
+        val history = preferences[apiHistoryKey]
+        if (history == null) {
+            // Migrate the one official reading available before history was introduced.
+            val latest = apiReading.read(preferences) ?: return emptyMap()
+            return recordMyBoxDay(emptyMap(), latest, zone)
+        }
+        return history.associate { entry ->
+            val (date, checkedAt, used, quota) = entry.split('|', limit = 4)
+            LocalDate.parse(date) to MyBoxReading(MyBoxQuota(used.toLong(), quota.toLong()), checkedAt.toLong())
+        }
+    }
+
+    private fun writeOfficialReading(
+        preferences: MutablePreferences,
+        quota: MyBoxQuota,
+        history: Map<LocalDate, MyBoxReading>,
+        zone: ZoneId
+    ) {
+        val reading = MyBoxReading(quota, now())
+        apiReading.write(preferences, reading)
+        preferences[apiHistoryKey] = recordMyBoxDay(history, reading, zone).entries.mapTo(mutableSetOf()) { (day, saved) ->
+            "$day|${saved.checkedAtMillis}|${saved.quota.usedBytes}|${saved.quota.quotaBytes}"
+        }
     }
 }
 

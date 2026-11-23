@@ -25,12 +25,14 @@ import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun MyBoxStorageCard(store: MyBoxStore, refreshOnOpen: Boolean = true) {
+internal fun MyBoxStorageCard(store: MyBoxStore, today: LocalDate, refreshOnOpen: Boolean = true) {
     val colors = dashboardColors()
     val scope = rememberCoroutineScope()
     val reading by produceState<Result<MyBoxStorage>?>(null, store) {
@@ -91,6 +93,8 @@ internal fun MyBoxStorageCard(store: MyBoxStore, refreshOnOpen: Boolean = true) 
             storage.connected -> {
                 storage.automatic?.let { MyBoxReadingText("최근 공식 조회", it) }
                 OutlinedButton(enabled = !busy, onClick = { update { store.refresh() } }) { Text("용량 새로고침") }
+                val recent = remember(storage.officialHistory, today) { recentMyBoxHistory(storage.officialHistory, today) }
+                MyBoxHistorySection(recent)
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.CONNECT) }) { Text("토큰 변경") }
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.DISCONNECT) }) { Text("연결 해제") }
             }
@@ -112,7 +116,7 @@ internal fun MyBoxStorageCard(store: MyBoxStore, refreshOnOpen: Boolean = true) 
     val dismiss = { if (!busy) openDialog(MyBoxDialog.NONE) }
     when (dialog) {
         MyBoxDialog.NONE -> Unit
-        MyBoxDialog.CONNECT -> MyBoxConnectionDialog(busy, error, dismiss) { token ->
+        MyBoxDialog.CONNECT -> MyBoxConnectionDialog(storage?.connected == true, busy, error, dismiss) { token ->
             update(closeDialog = true) { store.connect(token) }
         }
         MyBoxDialog.MANUAL -> MyBoxManualDialog(storage?.manual?.quota, busy, error, dismiss) { used, quota ->
@@ -121,7 +125,7 @@ internal fun MyBoxStorageCard(store: MyBoxStore, refreshOnOpen: Boolean = true) 
         MyBoxDialog.DISCONNECT -> AlertDialog(
             onDismissRequest = dismiss,
             title = { Text("MYBOX 연결 해제") },
-            text = { Text(error ?: "이 기기에서 토큰과 공식 조회 기록을 지울까요? 토큰 자체는 MYBOX 웹에서 삭제할 수 있어요.") },
+            text = { Text(error ?: "이 기기에서 토큰과 날짜별 공식 조회 기록을 지울까요? 토큰 자체는 MYBOX 웹에서 삭제할 수 있어요.") },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = { update(closeDialog = true) { store.disconnect() } }) {
                     Text("연결 해제")
@@ -135,6 +139,49 @@ internal fun MyBoxStorageCard(store: MyBoxStore, refreshOnOpen: Boolean = true) 
 private enum class MyBoxDialog { NONE, CONNECT, MANUAL, DISCONNECT }
 
 @Composable
+private fun MyBoxHistorySection(recent: Map<LocalDate, MyBoxReading>) {
+    val colors = dashboardColors()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("M월 d일") }
+    Text("최근 30일 용량 추이", style = MaterialTheme.typography.titleMedium)
+    val change = myBoxChangeBytes(recent)
+    if (change == null) {
+        Text(
+            if (recent.isEmpty()) "최근 30일에 성공한 공식 조회 기록이 없어요."
+            else "조회 기록이 다른 날짜에 한 번 더 쌓이면 용량 변화를 볼 수 있어요.",
+            color = colors.muted
+        )
+    } else {
+        val first = recent.entries.first()
+        val last = recent.entries.last()
+        Text(
+            "${first.key.format(dateFormat)} ${formatMyBoxGb(first.value.quota.usedBytes)}GB → " +
+                "${last.key.format(dateFormat)} ${formatMyBoxGb(last.value.quota.usedBytes)}GB",
+            color = colors.muted
+        )
+        val amount = formatMyBoxGb(abs(change))
+        val difference = if (amount == "0") "0.01GB 미만" else "${amount}GB"
+        Text(when {
+            change > 0 -> "사용량 $difference 증가"
+            change < 0 -> "사용량 $difference 감소"
+            else -> "사용량 변화 없음"
+        })
+    }
+    if (recent.isNotEmpty()) {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) "날짜별 용량 접기" else "날짜별 용량 보기 · ${recent.size}일")
+        }
+        if (expanded) {
+            for ((day, reading) in recent.entries.reversed()) {
+                val used = formatMyBoxGb(reading.quota.usedBytes)
+                val quota = formatMyBoxGb(reading.quota.quotaBytes)
+                Text("${day.format(dateFormat)} · ${used}GB / ${quota}GB")
+            }
+        }
+    }
+}
+
+@Composable
 private fun MyBoxReadingText(source: String, reading: MyBoxReading) {
     val quota = reading.quota
     val date = Instant.ofEpochMilli(reading.checkedAtMillis).atZone(ZoneId.systemDefault())
@@ -144,18 +191,25 @@ private fun MyBoxReadingText(source: String, reading: MyBoxReading) {
 }
 
 @Composable
-private fun MyBoxConnectionDialog(busy: Boolean, error: String?, onDismiss: () -> Unit, onConnect: (String) -> Unit) {
+private fun MyBoxConnectionDialog(
+    replacing: Boolean,
+    busy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onConnect: (String) -> Unit
+) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     var token by remember { mutableStateOf("") }
     var linkFailed by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("MYBOX 연결") },
+        title = { Text(if (replacing) "MYBOX 토큰 변경" else "MYBOX 연결") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MYBOX 웹에서 설정 → 계정 및 개인 액세스 토큰 관리 → 토큰 생성을 눌러 복사해 주세요.")
                 Text("MYBOX 토큰으로 파일도 관리할 수 있어요. SubOptimizer는 용량만 조회하고 토큰은 이 기기에 암호화해 보관해요.")
+                if (replacing) Text("새 연결에 성공하면 공식 조회 기록을 새로 시작해요.")
                 TextButton(enabled = !busy, onClick = {
                     linkFailed = runCatching { links.openUri("https://mybox.naver.com/") }.isFailure
                 }) { Text("MYBOX 웹 열기") }

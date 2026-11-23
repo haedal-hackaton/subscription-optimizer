@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                                                 openNotificationAccessFromDetail()
                                             }
                                         },
-                                        myBoxStorageCard = { MyBoxStorageCard(myBoxStore) },
+                                        myBoxStorageCard = { MyBoxStorageCard(myBoxStore, today) },
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         ) {
             item { DashboardPageHeader("설정", onBack = onBack) }
             if (hasMyBoxData) {
-                item { MyBoxStorageCard(myBoxStore, refreshOnOpen = false) }
+                item { MyBoxStorageCard(myBoxStore, today, refreshOnOpen = false) }
             }
             item {
                 Surface(
