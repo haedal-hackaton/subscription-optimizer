@@ -32,13 +32,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun MembershipBenefitTotalsCard(
-    subscriptionId: String,
+    subscription: Subscription,
     service: CatalogService,
+    today: LocalDate,
     store: SubscriptionStore,
     onWriteInProgressChanged: (Boolean) -> Unit
 ) {
     val colors = dashboardColors()
     val formatter = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
+    val subscriptionId = subscription.id
     val isNaver = service == CatalogService.NAVER_PLUS
     val amountLabel = if (isNaver) "확정 멤버십 추가 적립" else "확인한 와우 혜택"
     val unit = if (isNaver) "P" else "원"
@@ -99,6 +101,14 @@ internal fun MembershipBenefitTotalsCard(
             totals.isEmpty() -> Text("기록 없음", color = colors.muted)
         }
         if (totals != null) {
+            if (totals.isNotEmpty()) {
+                Text(
+                    "현재 등록한 구독료와 직접 입력한 기간 합계를 비교해요." +
+                        if (isNaver) " Npay 1P는 1원으로 환산해요." else "",
+                    color = colors.muted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             OutlinedButton(enabled = !writing, onClick = {
                 error = null
                 editing = null
@@ -108,6 +118,7 @@ internal fun MembershipBenefitTotalsCard(
                 HorizontalDivider(color = colors.tile)
                 Text("${total.start} ~ ${total.end}", color = colors.muted)
                 Text("$amountLabel ${formatter.format(total.amount)}$unit", style = MaterialTheme.typography.titleMedium)
+                MembershipBenefitComparisonText(compareMembershipBenefit(subscription, total, today), formatter)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !writing, onClick = {
                         error = null
@@ -153,7 +164,7 @@ internal fun MembershipBenefitTotalsCard(
             confirmButton = {
                 TextButton(enabled = !writing, onClick = {
                     write {
-                        val total = parseMembershipBenefitTotal(start, end, amount, LocalDate.now())
+                        val total = parseMembershipBenefitTotal(start, end, amount, today)
                         store.saveMembershipBenefitTotal(subscriptionId, total)
                     }
                 }) { Text("저장") }
@@ -174,5 +185,37 @@ internal fun MembershipBenefitTotalsCard(
             },
             dismissButton = { TextButton(enabled = !writing, onClick = { deleting = null }) { Text("취소") } }
         )
+    }
+}
+
+@Composable
+private fun MembershipBenefitComparisonText(comparison: MembershipBenefitComparison?, formatter: NumberFormat) {
+    val colors = dashboardColors()
+    if (comparison == null) {
+        Text(
+            "한 달이나 등록한 연간 결제 주기에 해당하는 전체 기간의 기록을 비교할 수 있어요.",
+            color = colors.muted,
+            style = MaterialTheme.typography.bodySmall
+        )
+        return
+    }
+    val feeLabel = when (comparison.basis) {
+        MembershipFeeBasis.MONTHLY -> "등록 월간 구독료"
+        MembershipFeeBasis.ANNUAL_MONTHLY_AVERAGE -> "등록 연간 구독료의 월평균"
+        MembershipFeeBasis.ANNUAL -> "등록 연간 구독료"
+    }
+    Text("$feeLabel · ${formatter.format(comparison.feeWon)}원", color = colors.muted)
+    val difference = comparison.benefitMinusFeeWon
+    val amount = formatter.format(difference.abs())
+    Text(
+        when (difference.signum()) {
+            -1 -> "기록한 혜택이 구독료보다 ${amount}원 적어요."
+            1 -> "기록한 혜택이 구독료보다 ${amount}원 많아요."
+            else -> "기록한 혜택과 구독료가 같아요."
+        }
+    )
+    if (comparison.inProgress) {
+        Text("이용 기간이 진행 중이라 혜택이 더 추가될 수 있어요.", color = colors.muted,
+            style = MaterialTheme.typography.bodySmall)
     }
 }

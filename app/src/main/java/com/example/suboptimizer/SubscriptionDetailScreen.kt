@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Locale
 
 @Composable
@@ -18,6 +19,7 @@ internal fun SubscriptionDetailScreen(
     savedSubscriptions: SavedSubscriptions,
     usageState: UsageQueryState,
     usageSettingsError: String?,
+    today: LocalDate = LocalDate.now(),
     coupangMonitoring: CoupangMonitoring? = null,
     usageSummaries: Map<CatalogService, WeeklyUsageSummary> = emptyMap(),
     historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
@@ -128,7 +130,7 @@ internal fun SubscriptionDetailScreen(
                     }
                     membershipBenefitService(subscription)?.let { membershipService ->
                         item {
-                            MembershipBenefitTotalsCard(subscription.id, membershipService, store) { writing ->
+                            MembershipBenefitTotalsCard(subscription, membershipService, today, store) { writing ->
                                 savingBenefit = writing
                                 onWriteInProgressChanged(writing)
                             }

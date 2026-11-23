@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
                                         savedSubscriptions = subscriptions,
                                         usageState = usageState,
                                         usageSettingsError = usageSettingsError,
+                                        today = today,
                                         coupangMonitoring = coupangMonitoring,
                                         usageSummaries = usageSummaries,
                                         historyByPackage = usageHistory,

@@ -107,6 +107,40 @@ class SubscriptionDetailScreenTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun naverDetailComparesConfirmedPointsWithTheAnnualPlansMonthlyAverage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("naver-benefit-detail", ".preferences_pb", context.cacheDir)
+        val job = Job()
+        try {
+            val store = SubscriptionStore(
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+            )
+            val start = LocalDate.of(2025, 11, 1)
+            val end = start.plusMonths(1).minusDays(1)
+            val naver = Subscription(
+                "네이버플러스", 46_800, BillingCycle.YEARLY, start.plusYears(1),
+                catalogServiceId = CatalogService.NAVER_PLUS.id
+            )
+            runBlocking {
+                store.add(naver)
+                store.saveMembershipBenefitTotal(naver.id, MembershipBenefitTotal(start, end, 4500))
+            }
+            showDetail(naver.id, listOf(naver), UsageQueryState.AccessDenied, testStore = store)
+
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("이용 기간별 혜택 합계"))
+            val difference = "기록한 혜택이 구독료보다 600원 많아요."
+            compose.waitUntilAtLeastOneExists(hasText(difference), timeoutMillis = 5_000)
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(difference))
+            compose.onNodeWithText("등록 연간 구독료의 월평균 · 3,900원").assertExists()
+            compose.onNodeWithText(difference).assertIsDisplayed()
+        } finally {
+            runBlocking { job.cancelAndJoin() }
+            file.delete()
+        }
+    }
+
     private fun showDetail(
         id: String,
         records: List<Subscription>,
