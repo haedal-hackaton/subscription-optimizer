@@ -50,6 +50,7 @@ internal fun SubscriptionScreen(
     var page by rememberSaveable {
         mutableStateOf(if (initiallyShowRegistration) SubscriptionPage.SERVICE_PICKER else SubscriptionPage.LIST)
     }
+    var registrationOpenedFromHome by rememberSaveable { mutableStateOf(initiallyShowRegistration) }
     var pickerOpenedFromForm by rememberSaveable { mutableStateOf(false) }
     var serviceName by rememberSaveable { mutableStateOf("") }
     var selectedServiceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,6 +91,7 @@ internal fun SubscriptionScreen(
     }
 
     fun show(destination: SubscriptionPage) {
+        if (destination == SubscriptionPage.LIST) registrationOpenedFromHome = false
         page = destination
         listState.requestScrollToItem(0)
     }
@@ -103,6 +105,7 @@ internal fun SubscriptionScreen(
     fun backFromEntry() {
         when {
             page == SubscriptionPage.SERVICE_PICKER && pickerOpenedFromForm -> show(SubscriptionPage.FORM)
+            page == SubscriptionPage.SERVICE_PICKER && registrationOpenedFromHome -> onBack()
             page == SubscriptionPage.FORM && editingId == null -> {
                 pickerOpenedFromForm = false
                 show(SubscriptionPage.SERVICE_PICKER)
@@ -467,11 +470,8 @@ internal fun SubscriptionScreen(
                         if (loaded) Text("등록한 구독 서비스 ${subscriptions.size}개", color = colors.muted)
                     }
                     SubscriptionPage.SERVICE_PICKER -> {
-                        DashboardPageHeader("구독 추가")
+                        DashboardPageHeader("구독 추가", onBack = ::backFromEntry, backEnabled = !busy)
                         Text("추가할 서비스를 선택하세요.", color = colors.muted)
-                        TextButton(onClick = ::backFromEntry) {
-                            Text(if (pickerOpenedFromForm) "‹ 입력 화면" else "‹ 내 구독")
-                        }
                     }
                     SubscriptionPage.FORM -> {
                         DashboardPageHeader(

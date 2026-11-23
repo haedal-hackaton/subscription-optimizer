@@ -52,6 +52,27 @@ class SubscriptionScreenTest {
     }
 
     @Test
+    fun backArrowFromTheHomeAddShortcutReturnsToHome() {
+        var returnedHome = false
+        showScreen(emptyList(), initiallyShowRegistration = true, onBack = { returnedHome = true })
+
+        compose.onNodeWithText("구독 추가").assertIsDisplayed()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+
+        compose.runOnIdle { assertEquals(true, returnedHome) }
+    }
+
+    @Test
+    fun backArrowFromTheSubscriptionListAddButtonReturnsToTheList() {
+        showScreen(emptyList(), onBack = { error("Leaving the subscription list was unexpected") })
+        compose.onNodeWithText("+ 구독 추가").performClick()
+
+        compose.onNodeWithContentDescription("뒤로").performClick()
+
+        compose.onNodeWithText("내 구독").assertIsDisplayed()
+    }
+
+    @Test
     fun serviceSelectionCanOpenTheCustomEntryForm() {
         showScreen(emptyList())
         compose.onNodeWithText("+ 구독 추가").performClick()
@@ -60,6 +81,9 @@ class SubscriptionScreenTest {
 
         compose.onNodeWithText("ChatGPT").assertIsDisplayed()
         compose.onNodeWithText("월 결제액 (원)").assertExists()
+        compose.onNodeWithText("서비스 변경").performClick()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("ChatGPT").assertIsDisplayed()
         compose.onNodeWithText("서비스 변경").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("기타 서비스"))
         compose.onNodeWithText("기타 서비스").performClick()
@@ -80,13 +104,18 @@ class SubscriptionScreenTest {
         compose.onNodeWithText("지난 결제일").assertDoesNotExist()
     }
 
-    private fun showScreen(records: List<Subscription>, onOpenDetail: (String) -> Unit = {}) {
+    private fun showScreen(
+        records: List<Subscription>,
+        initiallyShowRegistration: Boolean = false,
+        onBack: () -> Unit = {},
+        onOpenDetail: (String) -> Unit = {}
+    ) {
         compose.setContent {
             SubOptimizerTheme {
                 SubscriptionScreen(
-                    onBack = {},
+                    onBack = onBack,
                     onOpenDetail = onOpenDetail,
-                    initiallyShowRegistration = false,
+                    initiallyShowRegistration = initiallyShowRegistration,
                     onRegistrationVisibilityChanged = {},
                     onWriteInProgressChanged = {},
                     today = today,

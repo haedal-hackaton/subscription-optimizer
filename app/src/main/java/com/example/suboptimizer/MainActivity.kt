@@ -250,7 +250,10 @@ class MainActivity : ComponentActivity() {
                                 val id = detailSubscriptionId
                                 if (id == null) {
                                     SubscriptionScreen(
-                                        onBack = { page = DashboardPage.HOME },
+                                        onBack = {
+                                            openRegistration = false
+                                            page = DashboardPage.HOME
+                                        },
                                         onOpenDetail = { openDetail(it, DashboardPage.SUBSCRIPTIONS) },
                                         initiallyShowRegistration = openRegistration,
                                         onRegistrationVisibilityChanged = { openRegistration = it },
