@@ -17,23 +17,50 @@ internal data class BundleOffer(
     val sourceUrl: String,
     val availableAcrossCarriers: Boolean = false,
     val netflixTierPricesWon: Map<NetflixBundleTier, Long> = emptyMap()
-)
+) {
+    val isKtChoiceDouble: Boolean get() = id == KT_CHOICE_DOUBLE_OFFER_ID
+}
 
 internal data class BundleRecommendation(
     val offer: BundleOffer,
     val observedDays: Map<CatalogService, Int>,
     val separateMonthlyWon: BigDecimal?
 ) {
-    fun monthlyComparison(netflixTier: NetflixBundleTier?, youtubeIndividual: Boolean): BundleMonthlyComparison? {
+    fun ktPlanCostChange(plan: MobilePlan?): KtPlanCostChange? {
+        if (!offer.isKtChoiceDouble || plan?.carrier != MobileCarrier.KT) return null
+        return ktChoiceDoubleCostChange(plan.ktComparisonPlan, plan.familyDiscount)
+    }
+
+    fun monthlyComparison(
+        netflixTier: NetflixBundleTier?,
+        youtubeIndividual: Boolean,
+        plan: MobilePlan? = null
+    ): BundleMonthlyComparison? {
         if (netflixTier == null || !youtubeIndividual || separateMonthlyWon == null) return null
+        if (offer.isKtChoiceDouble) {
+            val costChange = ktPlanCostChange(plan) ?: return null
+            val netflixUpgrade = when (netflixTier) {
+                NetflixBundleTier.WITH_ADS -> 0L
+                NetflixBundleTier.STANDARD -> 6_500L
+                NetflixBundleTier.PREMIUM -> 10_000L
+            }
+            val ottAddOns = 4_450L + netflixUpgrade
+            val newCost = ottAddOns + costChange.baseIncreaseWon - costChange.familyDiscountIncreaseWon
+            return BundleMonthlyComparison(ottAddOns, separateMonthlyWon - BigDecimal.valueOf(newCost), costChange)
+        }
         val bundlePrice = offer.netflixTierPricesWon[netflixTier] ?: return null
         return BundleMonthlyComparison(bundlePrice, separateMonthlyWon - BigDecimal.valueOf(bundlePrice))
     }
 }
 
-internal data class BundleMonthlyComparison(val bundleMonthlyWon: Long, val differenceWon: BigDecimal)
+internal data class BundleMonthlyComparison(
+    val bundleMonthlyWon: Long,
+    val differenceWon: BigDecimal,
+    val ktPlanCostChange: KtPlanCostChange? = null
+)
 
 internal const val BUNDLE_CATALOG_CHECKED_ON = "2026-11-23"
+private const val KT_CHOICE_DOUBLE_OFFER_ID = "kt_choice_double_youtube_netflix"
 
 private val netflixAndYouTube = setOf(CatalogService.NETFLIX, CatalogService.YOUTUBE_PREMIUM)
 private val sktNetflixPlanUrl = "https://m.tworld.co.kr/product/callplan?prod_id=NA00009808"
@@ -55,12 +82,12 @@ private val bundleOffers = listOf(
         )
     ),
     BundleOffer(
-        id = "kt_choice_double_youtube_netflix",
+        id = KT_CHOICE_DOUBLE_OFFER_ID,
         provider = MobileCarrier.KT,
         title = "초이스 더블 유튜브 프리미엄 + 넷플릭스",
         services = netflixAndYouTube,
-        conditions = "KT의 해당 휴대폰 요금제 혜택이에요. 넷플릭스 광고형 스탠다드가 기본 제공되고 " +
-            "상위 등급은 추가 요금이 있어요. 적용 조건과 실제 통신비를 확인해 주세요.",
+        conditions = "유튜브 Premium Lite와 넷플릭스 광고형 스탠다드가 기본이에요. 유튜브 Premium은 " +
+            "월 4,450원 추가이고 넷플릭스 상위 등급에도 추가 요금이 있어요.",
         sourceUrl = "https://m.product.kt.com/static/prodetail/1702/mobile/m_htmlUploadType_20260803111045.html"
     ),
     BundleOffer(

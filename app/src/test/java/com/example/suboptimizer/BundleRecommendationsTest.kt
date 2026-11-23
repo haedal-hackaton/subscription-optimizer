@@ -78,6 +78,39 @@ class BundleRecommendationsTest {
     }
 
     @Test
+    fun includesKtsPremiumUpgradeAndFamilyDiscountChangeInTheSameComparison() {
+        val offer = bundleRecommendations(separateSubscriptions, MobileCarrier.KT, null).first()
+        val settings = MobilePlan(
+            carrier = MobileCarrier.KT,
+            familyDiscount = FamilyDiscountSelection(
+                FamilyBundle.KT_TOTAL, option = FamilyDiscountOption.KT_BASIC, ktTotal = KtFamilyTotal.FROM_141_900
+            ),
+            ktComparisonPlan = KtComparisonPlan.BASIC_110
+        )
+        val result = offer.monthlyComparison(NetflixBundleTier.STANDARD, youtubeIndividual = true, settings)
+        assertEquals(10_950L, result?.bundleMonthlyWon)
+        assertEquals(BigDecimal.valueOf(-28_050L), result?.differenceWon)
+        assertEquals(KtPlanCostChange(51_000, 5_500), result?.ktPlanCostChange)
+        assertNull(offer.monthlyComparison(NetflixBundleTier.STANDARD, youtubeIndividual = false, settings))
+    }
+
+    @Test
+    fun keepingTheExistingMobilePlanDoesNotCountItsFamilyDiscountAsNewSavings() {
+        val settings = MobilePlan(
+            carrier = MobileCarrier.KT,
+            familyDiscount = FamilyDiscountSelection(
+                FamilyBundle.KT_TOTAL, option = FamilyDiscountOption.KT_BASIC, ktTotal = KtFamilyTotal.FROM_141_900
+            ),
+            ktComparisonPlan = KtComparisonPlan.CHOICE_DOUBLE
+        )
+        val matches = bundleRecommendations(separateSubscriptions, MobileCarrier.KT, null)
+        val kt = matches.first().monthlyComparison(NetflixBundleTier.STANDARD, youtubeIndividual = true, settings)
+        val yudok = matches.last().monthlyComparison(NetflixBundleTier.STANDARD, youtubeIndividual = true, settings)
+        assertEquals(BigDecimal.valueOf(17_450L), kt?.differenceWon)
+        assertEquals(BigDecimal.valueOf(4_000L), yudok?.differenceWon)
+    }
+
+    @Test
     fun usesAnnualizedRegisteredCostsAndWithholdsComparisonForAmbiguousDuplicateRecords() {
         val legacyAnnual = subscription(netflix, 60_000L).copy(
             serviceName = "넷플릭스", catalogServiceId = null, billingCycle = BillingCycle.YEARLY

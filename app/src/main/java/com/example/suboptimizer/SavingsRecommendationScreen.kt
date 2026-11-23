@@ -76,8 +76,8 @@ internal fun SavingsRecommendationScreen(
             DashboardCard {
                 Text("내 구독 결합상품", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "등록한 구독이 함께 포함된 상품을 최대 3개 보여줘요. 최근 7일에 전면 사용이 관측된 앱 수와 " +
-                        "앱별 사용일 합계를 우선해요. 같으면 현재 통신사와 가격 정보 유무를 반영해요. " +
+                    "후보 순위는 이 기기의 최근 7일 전면 사용이 관측된 앱 수와 앱별 사용일 합계를 우선해요. " +
+                        "같으면 현재 통신사와 가격 정보 유무를 반영해요. " +
                         "오늘은 조회 시점까지의 기록이에요.",
                     color = colors.muted,
                     style = MaterialTheme.typography.bodySmall
@@ -94,7 +94,10 @@ internal fun SavingsRecommendationScreen(
                     }
                     else -> {
                         Text(listOfNotNull(plan.carrier.label, plan.planName).joinToString(" · "))
-                        TextButton(onClick = onOpenMobilePlan) { Text("통신사·요금제 수정") }
+                        if (plan.familyDiscount.bundle != FamilyBundle.UNKNOWN) {
+                            Text("이용 중인 결합 · ${plan.familyDiscount.bundle.label}", color = colors.muted)
+                        }
+                        TextButton(onClick = onOpenMobilePlan) { Text("통신사·요금제·결합 설정") }
                     }
                 }
                 val usageMessage = when (usageState) {
@@ -124,7 +127,7 @@ internal fun SavingsRecommendationScreen(
             }
         }
         itemsIndexed(recommendations, key = { _, recommendation -> recommendation.offer.id }) { index, recommendation ->
-            BundleRecommendationCard(recommendation, rank = index + 1) {
+            BundleRecommendationCard(recommendation, plan, rank = index + 1) {
                 try {
                     uriHandler.openUri(recommendation.offer.sourceUrl)
                 } catch (_: IllegalArgumentException) {
@@ -136,7 +139,12 @@ internal fun SavingsRecommendationScreen(
 }
 
 @Composable
-private fun BundleRecommendationCard(recommendation: BundleRecommendation, rank: Int, onOpenSource: () -> Unit) {
+private fun BundleRecommendationCard(
+    recommendation: BundleRecommendation,
+    plan: MobilePlan?,
+    rank: Int,
+    onOpenSource: () -> Unit
+) {
     val colors = dashboardColors()
     val offer = recommendation.offer
     val currency = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
@@ -155,7 +163,7 @@ private fun BundleRecommendationCard(recommendation: BundleRecommendation, rank:
                 ) {
                     Text(recommendationMedals[rank - 1], Modifier.clearAndSetSemantics { },
                         style = MaterialTheme.typography.labelMedium)
-                    Text("${rank}순위", style = MaterialTheme.typography.labelMedium)
+                    Text("후보 ${rank}순위", style = MaterialTheme.typography.labelMedium)
                 }
             }
             Text(offer.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -179,8 +187,17 @@ private fun BundleRecommendationCard(recommendation: BundleRecommendation, rank:
         when {
             recommendation.separateMonthlyWon == null ->
                 Text("같은 서비스가 여러 건 등록되어 있어 결제액 확인이 필요해요.", color = colors.muted)
-            offer.netflixTierPricesWon.isNotEmpty() -> BundleMonthlyComparisonFields(recommendation, currency)
-            else -> Text("대상 요금제의 실제 추가 비용을 확인해야 월 비용을 비교할 수 있어요.", color = colors.muted)
+            offer.netflixTierPricesWon.isNotEmpty() || recommendation.ktPlanCostChange(plan) != null ->
+                BundleMonthlyComparisonFields(recommendation, plan, currency)
+            offer.isKtChoiceDouble -> Text(
+                "결합 할인 확인 필요 · 설정에서 현재 KT 요금제와 결합을 선택해 주세요. " +
+                    "변경 뒤의 할인 구간을 확인할 수 있는 경우 월 비용을 비교해요.",
+                color = colors.muted
+            )
+            else -> Text(
+                "대상 요금제·결합 할인 확인 필요 · 통신비와 추가 OTT 요금을 확인해 주세요.",
+                color = colors.muted
+            )
         }
         TextButton(onClick = onOpenSource) { Text("공식 상품 안내 ›") }
         Text("공식 안내 확인일 $BUNDLE_CATALOG_CHECKED_ON", color = colors.muted, style = MaterialTheme.typography.bodySmall)
@@ -188,7 +205,11 @@ private fun BundleRecommendationCard(recommendation: BundleRecommendation, rank:
 }
 
 @Composable
-private fun BundleMonthlyComparisonFields(recommendation: BundleRecommendation, currency: NumberFormat) {
+private fun BundleMonthlyComparisonFields(
+    recommendation: BundleRecommendation,
+    plan: MobilePlan?,
+    currency: NumberFormat
+) {
     val colors = dashboardColors()
     var tier by rememberSaveable { mutableStateOf<NetflixBundleTier?>(null) }
     var separateBilling by rememberSaveable { mutableStateOf(false) }
@@ -213,17 +234,38 @@ private fun BundleMonthlyComparisonFields(recommendation: BundleRecommendation, 
         Checkbox(checked = separateBilling, onCheckedChange = null)
         Text("YouTube Premium 개인 요금제와 넷플릭스를 각각 결제 중이에요.")
     }
-    recommendation.monthlyComparison(tier, youtubeIndividual = separateBilling)?.let { comparison ->
-        Text("결합상품 월 ${currency.format(comparison.bundleMonthlyWon)}원 · 일반가", color = colors.muted)
+    recommendation.monthlyComparison(tier, youtubeIndividual = separateBilling, plan)?.let { comparison ->
+        val planChange = comparison.ktPlanCostChange
+        if (planChange == null) {
+            Text("결합상품 월 ${currency.format(comparison.bundleMonthlyWon)}원 · 일반가", color = colors.muted)
+        } else {
+            Text("같은 OTT 등급을 유지할 때 추가 월 ${currency.format(comparison.bundleMonthlyWon)}원", color = colors.muted)
+            if (planChange.baseIncreaseWon != 0L) {
+                Text("휴대폰 기본요금 월 ${currency.format(planChange.baseIncreaseWon)}원 증가", color = colors.muted)
+                if (planChange.familyDiscountIncreaseWon > 0L) {
+                    Text("가족 결합 할인 월 ${currency.format(planChange.familyDiscountIncreaseWon)}원 증가", color = colors.muted)
+                } else {
+                    Text("가족 결합 할인 변동 없음", color = colors.muted)
+                }
+            }
+        }
         val difference = comparison.differenceWon
         Text(
             when (difference.signum()) {
                 1 -> "예상 월 절감 ${currency.format(difference)}원"
-                -1 -> "결합상품이 월 ${currency.format(difference.abs())}원 더 비싸요."
+                -1 -> "변경하면 월 ${currency.format(difference.abs())}원 더 들어요."
                 else -> "등록한 구독 합계와 월 비용이 같아요."
             },
             style = MaterialTheme.typography.titleLarge
         )
-        Text("12개월 약정을 유지할 때의 월 비용 비교예요. 가입 전에 최신 가격과 조건을 확인해 주세요.", color = colors.muted)
+        Text(
+            when {
+                planChange == null -> "기존 통신사와 결합을 유지하고 유독 12개월 약정을 이용하는 경우예요."
+                planChange.baseIncreaseWon == 0L -> "현재 휴대폰 요금제와 가족 결합을 유지하고 OTT 결제만 바꾸는 경우예요."
+                else -> "가족 결합과 다른 휴대폰·인터넷 요금제를 유지하는 조건의 추정치예요. " +
+                    "선택약정 등 개인 할인과 위약금은 반영하지 않아요."
+            },
+            color = colors.muted
+        )
     }
 }
