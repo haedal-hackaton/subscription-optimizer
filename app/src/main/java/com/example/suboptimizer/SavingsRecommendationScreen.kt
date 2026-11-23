@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,10 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.text.NumberFormat
 import java.util.Locale
+
+private val recommendationMedals = listOf("🥇", "🥈", "🥉")
 
 @Composable
 internal fun SavingsRecommendationScreen(
@@ -57,7 +62,8 @@ internal fun SavingsRecommendationScreen(
     val records = (subscriptions as? SavedSubscriptions.Loaded)?.records
     val usageSnapshot = (usageState as? UsageQueryState.Available)?.snapshot
     val recommendations = remember(records, plan, usageSnapshot) {
-        if (records == null || plan == null) emptyList() else bundleRecommendations(records, plan.carrier, usageSnapshot)
+        if (records == null || plan == null) emptyList()
+        else bundleRecommendations(records, plan.carrier, usageSnapshot).take(recommendationMedals.size)
     }
 
     LazyColumn(
@@ -70,7 +76,8 @@ internal fun SavingsRecommendationScreen(
             DashboardCard {
                 Text("내 구독 결합상품", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "등록한 구독이 함께 포함된 상품을 찾고, 이 기기의 최근 7일 전면 사용이 관측된 앱과 날짜 수로 순서를 정해요. " +
+                    "등록한 구독이 함께 포함된 상품을 최대 3개 보여줘요. 최근 7일에 전면 사용이 관측된 앱 수와 " +
+                        "앱별 사용일 합계를 우선해요. 같으면 현재 통신사와 가격 정보 유무를 반영해요. " +
                         "오늘은 조회 시점까지의 기록이에요.",
                     color = colors.muted,
                     style = MaterialTheme.typography.bodySmall
@@ -116,8 +123,8 @@ internal fun SavingsRecommendationScreen(
                 }
             }
         }
-        items(recommendations, key = { it.offer.id }) { recommendation ->
-            BundleRecommendationCard(recommendation) {
+        itemsIndexed(recommendations, key = { _, recommendation -> recommendation.offer.id }) { index, recommendation ->
+            BundleRecommendationCard(recommendation, rank = index + 1) {
                 try {
                     uriHandler.openUri(recommendation.offer.sourceUrl)
                 } catch (_: IllegalArgumentException) {
@@ -129,7 +136,7 @@ internal fun SavingsRecommendationScreen(
 }
 
 @Composable
-private fun BundleRecommendationCard(recommendation: BundleRecommendation, onOpenSource: () -> Unit) {
+private fun BundleRecommendationCard(recommendation: BundleRecommendation, rank: Int, onOpenSource: () -> Unit) {
     val colors = dashboardColors()
     val offer = recommendation.offer
     val currency = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
@@ -139,7 +146,20 @@ private fun BundleRecommendationCard(recommendation: BundleRecommendation, onOpe
             color = colors.accent,
             style = MaterialTheme.typography.labelLarge
         )
-        Text(offer.title, style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = MaterialTheme.shapes.small, color = colors.tile, contentColor = colors.accent) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(recommendationMedals[rank - 1], Modifier.clearAndSetSemantics { },
+                        style = MaterialTheme.typography.labelMedium)
+                    Text("${rank}순위", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Text(offer.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        }
         Text(offer.services.joinToString(" + ") { it.displayName })
         offer.netflixTierPricesWon.values.minOrNull()?.let { minimum ->
             Text("공식 일반가 월 ${currency.format(minimum)}원부터", color = colors.muted)
