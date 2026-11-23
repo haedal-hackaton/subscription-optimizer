@@ -36,6 +36,7 @@ internal enum class DashboardPage(val label: String, val icon: DashboardGlyph) {
     HOME("홈", DashboardGlyph.HOME),
     SUBSCRIPTIONS("내 구독", DashboardGlyph.CARD),
     ANALYSIS("사용 분석", DashboardGlyph.CHART),
+    RECOMMENDATIONS("절약 추천", DashboardGlyph.SAVINGS),
     SETTINGS("설정", DashboardGlyph.SETTINGS),
     MOBILE_PLAN("통신사·요금제", DashboardGlyph.CARD)
 }
@@ -74,7 +75,9 @@ internal fun DashboardNavigation(
         tonalElevation = 0.dp,
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        for (destination in listOf(DashboardPage.HOME, DashboardPage.SUBSCRIPTIONS, DashboardPage.ANALYSIS)) {
+        for (destination in listOf(
+            DashboardPage.HOME, DashboardPage.SUBSCRIPTIONS, DashboardPage.ANALYSIS, DashboardPage.RECOMMENDATIONS
+        )) {
             NavigationBarItem(
                 selected = page == destination,
                 onClick = { onSelect(destination) },
@@ -437,7 +440,7 @@ internal fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter:
     }
 }
 
-internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK, MORE }
+internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK, MORE, SAVINGS }
 
 @Composable
 internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: String? = null) {
@@ -487,6 +490,17 @@ internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: Str
                     drawCircle(color, radius = 1.6f, center = Offset(12f, 6f))
                     drawCircle(color, radius = 1.6f, center = Offset(12f, 12f))
                     drawCircle(color, radius = 1.6f, center = Offset(12f, 18f))
+                }
+                DashboardGlyph.SAVINGS -> {
+                    val bulb = Path().apply {
+                        moveTo(9f, 17f)
+                        cubicTo(9f, 14.5f, 5.5f, 14f, 5.5f, 9.5f)
+                        cubicTo(5.5f, 5.9f, 8.4f, 3f, 12f, 3f)
+                        cubicTo(15.6f, 3f, 18.5f, 5.9f, 18.5f, 9.5f)
+                        cubicTo(18.5f, 14f, 15f, 14.5f, 15f, 17f)
+                    }
+                    drawPath(bulb, color, style = Stroke(1.8f, cap = StrokeCap.Round))
+                    outline(color, 9.5f, 21f, 14.5f, 21f)
                 }
             }
         }

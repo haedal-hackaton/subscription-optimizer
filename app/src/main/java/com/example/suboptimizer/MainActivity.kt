@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
                 var openRegistration by rememberSaveable { mutableStateOf(false) }
                 var detailSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
                 var detailBackPage by rememberSaveable { mutableStateOf(DashboardPage.SUBSCRIPTIONS) }
+                var mobilePlanBackPage by rememberSaveable { mutableStateOf(DashboardPage.SETTINGS) }
                 val subscriptionListState = rememberLazyListState()
                 var subscriptionWriteInProgress by remember { mutableStateOf(false) }
                 DisposableEffect(Unit) {
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val showsTabs = detailSubscriptionId == null && (
-                    page == DashboardPage.HOME || page == DashboardPage.ANALYSIS ||
+                    page == DashboardPage.HOME || page == DashboardPage.ANALYSIS || page == DashboardPage.RECOMMENDATIONS ||
                         (page == DashboardPage.SUBSCRIPTIONS && !openRegistration)
                 )
                 val colors = dashboardColors()
@@ -274,13 +275,25 @@ class MainActivity : ComponentActivity() {
                                 onOpenAccessSettings = ::openUsageSettings,
                                 onRetrySubscriptions = { loadAttempt++ }
                             )
+                            DashboardPage.RECOMMENDATIONS -> SavingsRecommendationScreen(
+                                subscriptions = subscriptions,
+                                usageState = usageState,
+                                onOpenMobilePlan = {
+                                    mobilePlanBackPage = DashboardPage.RECOMMENDATIONS
+                                    page = DashboardPage.MOBILE_PLAN
+                                },
+                                onRetrySubscriptions = { loadAttempt++ }
+                            )
                             DashboardPage.SETTINGS -> SettingsScreen(
                                 coupangMonitoring = coupangMonitoring,
                                 onBack = { page = DashboardPage.HOME },
-                                onOpenMobilePlan = { page = DashboardPage.MOBILE_PLAN }
+                                onOpenMobilePlan = {
+                                    mobilePlanBackPage = DashboardPage.SETTINGS
+                                    page = DashboardPage.MOBILE_PLAN
+                                }
                             )
                             DashboardPage.MOBILE_PLAN -> MobilePlanScreen(
-                                onBack = { page = DashboardPage.SETTINGS }
+                                onBack = { page = mobilePlanBackPage }
                             )
                         }
                     }
