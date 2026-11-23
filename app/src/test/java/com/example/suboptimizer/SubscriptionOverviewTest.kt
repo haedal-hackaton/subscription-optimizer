@@ -2,6 +2,7 @@ package com.example.suboptimizer
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -36,6 +37,19 @@ class SubscriptionOverviewTest {
             upcomingSubscriptions(listOf(next, overdue, dueToday), today)
         )
         assertEquals(emptyList<Subscription>(), upcomingSubscriptions(emptyList(), today))
+    }
+
+    @Test
+    fun groupsRegisteredUpcomingChargesByCalendarMonthWithoutMonthlyProration() {
+        val monthly = subscription(1_500L, BillingCycle.MONTHLY)
+        val annual = subscription(24_000L, BillingCycle.YEARLY, today.plusDays(3))
+        val february = subscription(9_000L, BillingCycle.MONTHLY, LocalDate.of(2027, 2, 1))
+        val overdue = subscription(5_000L, BillingCycle.MONTHLY, today.minusDays(1))
+        val months = scheduledSubscriptionMonths(upcomingSubscriptions(listOf(february, annual, overdue, monthly), today))
+
+        assertEquals(listOf(YearMonth.of(2027, 1), YearMonth.of(2027, 2)), months.map { it.month })
+        assertEquals(listOf(BigDecimal("25500"), BigDecimal("9000")), months.map { it.totalWon })
+        assertEquals(listOf(monthly, annual), months.first().subscriptions)
     }
 
     private fun subscription(

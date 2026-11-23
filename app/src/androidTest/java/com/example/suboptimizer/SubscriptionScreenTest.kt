@@ -37,7 +37,8 @@ class SubscriptionScreenTest {
 
         compose.onNodeWithText("18,000원").assertIsDisplayed()
         compose.onNodeWithText("17,000원").assertIsDisplayed()
-        compose.onNodeWithText("월간 · D-1").assertIsDisplayed()
+        compose.onNodeWithText("월간 · 11.23").assertIsDisplayed()
+        compose.onNodeWithText("D-1").assertIsDisplayed()
         compose.onNodeWithText("Netflix").performClick()
         compose.runOnIdle { assertEquals(netflix.id, opened) }
 
@@ -63,6 +64,20 @@ class SubscriptionScreenTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("기타 서비스"))
         compose.onNodeWithText("기타 서비스").performClick()
         compose.onNodeWithText("서비스명").assertExists()
+    }
+
+    @Test
+    fun monthlySpendingShowsOnlyTheRegisteredUpcomingCharges() {
+        val netflix = Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, today.plusDays(1))
+        val overdue = Subscription("지난 결제일", 10_000L, BillingCycle.MONTHLY, today.minusDays(1))
+        showScreen(listOf(overdue, netflix))
+
+        compose.onNodeWithText("등록한 구독 서비스 2개").assertIsDisplayed()
+        compose.onNodeWithText("11.23 · Netflix").assertIsDisplayed()
+        compose.onNodeWithText("월별 지출").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("2026년 11월"))
+        compose.onNodeWithText("2026년 11월").assertIsDisplayed()
+        compose.onNodeWithText("지난 결제일").assertDoesNotExist()
     }
 
     private fun showScreen(records: List<Subscription>, onOpenDetail: (String) -> Unit = {}) {

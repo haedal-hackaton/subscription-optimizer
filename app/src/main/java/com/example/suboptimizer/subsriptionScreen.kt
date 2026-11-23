@@ -6,9 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,7 +67,7 @@ internal fun SubscriptionScreen(
     var deleteTarget by remember {
         mutableStateOf<Subscription?>(null)
     }
-    var showCostDetails by rememberSaveable { mutableStateOf(false) }
+    var showMonthlySpending by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val busy = saving || deleting
@@ -112,9 +112,23 @@ internal fun SubscriptionScreen(
     }
 
     SideEffect { onRegistrationVisibilityChanged(page != SubscriptionPage.LIST) }
-    BackHandler(page != SubscriptionPage.LIST && !busy, onBack = ::backFromEntry)
+    BackHandler(!busy) {
+        when {
+            page != SubscriptionPage.LIST -> backFromEntry()
+            showMonthlySpending -> {
+                showMonthlySpending = false
+                listState.requestScrollToItem(0)
+            }
+            else -> onBack()
+        }
+    }
 
     val costs = remember(subscriptions) { subscriptionCosts(subscriptions) }
+    val upcoming = remember(subscriptions, today) { upcomingSubscriptions(subscriptions, today) }
+    val orderedSubscriptions = remember(subscriptions, upcoming, today) {
+        upcoming + subscriptions.filter { it.nextPaymentDate.isBefore(today) }.sortedByDescending { it.nextPaymentDate }
+    }
+    val scheduledMonths = remember(upcoming) { scheduledSubscriptionMonths(upcoming) }
 
     val moneyFormatter = remember {
         NumberFormat.getIntegerInstance(Locale.KOREA)
@@ -385,6 +399,7 @@ internal fun SubscriptionScreen(
 
                                     checkRegisteredPaymentReminders(context)
                                     resetForm()
+                                    showMonthlySpending = false
                                     show(SubscriptionPage.LIST)
 
                                     message = if (isEditing) {
@@ -425,46 +440,45 @@ internal fun SubscriptionScreen(
         }
     }
 
-    if (showCostDetails && loaded) {
-        AlertDialog(
-            onDismissRequest = { showCostDetails = false },
-            title = { Text("구독 비용 상세") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("월평균 · ${moneyFormatter.format(costs.monthlyAverageWon)}원")
-                    Text("연간 환산 · ${moneyFormatter.format(costs.annualWon)}원")
-                    Text(
-                        "월평균은 등록한 결제액을 연간 비용으로 환산한 뒤 12개월로 나눈 금액이에요. " +
-                            "금액은 합산 후 원 단위로 반올림해요.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { showCostDetails = false }) { Text("닫기") } }
-        )
-    }
-
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
         item {
-            Column(Modifier.padding(bottom = 12.dp)) {
-                DashboardPageHeader(
-                    title = when (page) {
-                        SubscriptionPage.LIST -> "내 구독"
-                        SubscriptionPage.SERVICE_PICKER -> "구독 추가"
-                        SubscriptionPage.FORM -> if (editingId != null) "구독 정보 수정" else "구독 추가"
-                    },
-                    onBack = if (page == SubscriptionPage.LIST) onBack else ::backFromEntry,
-                    backEnabled = !busy
-                ) {
-                    if (page == SubscriptionPage.LIST && loaded && subscriptions.isNotEmpty()) {
-                        TextButton(onClick = { showCostDetails = true }, enabled = !busy) {
-                            Text("비용 상세 ›")
+            Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                when (page) {
+                    SubscriptionPage.LIST -> {
+                        DashboardPageHeader("내 구독") {
+                            FilledTonalButton(
+                                enabled = loaded && !busy,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colors.surface,
+                                    contentColor = colors.accent
+                                ),
+                                onClick = {
+                                    resetForm()
+                                    message = null
+                                    show(SubscriptionPage.SERVICE_PICKER)
+                                }
+                            ) { Text("+ 구독 추가") }
                         }
+                        if (loaded) Text("등록한 구독 서비스 ${subscriptions.size}개", color = colors.muted)
+                    }
+                    SubscriptionPage.SERVICE_PICKER -> {
+                        DashboardPageHeader("구독 추가")
+                        Text("추가할 서비스를 선택하세요.", color = colors.muted)
+                        TextButton(onClick = ::backFromEntry) {
+                            Text(if (pickerOpenedFromForm) "‹ 입력 화면" else "‹ 내 구독")
+                        }
+                    }
+                    SubscriptionPage.FORM -> {
+                        DashboardPageHeader(
+                            title = if (editingId != null) "구독 정보 수정" else "구독 추가",
+                            onBack = ::backFromEntry,
+                            backEnabled = !busy
+                        )
                     }
                 }
             }
@@ -472,19 +486,25 @@ internal fun SubscriptionScreen(
 
         when (page) {
             SubscriptionPage.SERVICE_PICKER -> {
-                item {
-                    Text("등록할 서비스를 선택하세요.", color = colors.muted, modifier = Modifier.padding(bottom = 18.dp))
-                }
-                items(items = CatalogService.entries, key = { it.id }) { service ->
-                    SubscriptionActionRow(
-                        title = service.displayName,
-                        onClick = {
-                            selectedServiceId = service.id
-                            message = null
-                            show(SubscriptionPage.FORM)
-                        },
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
+                items(items = servicePickerRows, key = { it.first().id }) { services ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        for (service in services) {
+                            RegistrationServiceCard(
+                                service = service,
+                                selected = selectedServiceId == service.id,
+                                onClick = {
+                                    selectedServiceId = service.id
+                                    message = null
+                                    show(SubscriptionPage.FORM)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (services.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
                 item {
                     SubscriptionActionRow(
@@ -494,15 +514,17 @@ internal fun SubscriptionScreen(
                             message = null
                             show(SubscriptionPage.FORM)
                         },
-                        modifier = Modifier.padding(bottom = 16.dp)
+                        modifier = Modifier.padding(top = 4.dp)
                     )
-                    SubscriptionActionRow(title = "취소", onClick = ::backFromEntry)
                 }
             }
             SubscriptionPage.FORM -> registrationForm()
             SubscriptionPage.LIST -> {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         message?.let { Text(it, color = colors.muted) }
                         when (savedSubscriptions) {
                             SavedSubscriptions.Loading -> Text("저장된 구독을 읽는 중이에요.", color = colors.muted)
@@ -511,62 +533,77 @@ internal fun SubscriptionScreen(
                                 TextButton(onClick = onRetrySubscriptions) { Text("다시 불러오기") }
                             }
                             is SavedSubscriptions.Loaded -> {
-                                DashboardCard {
-                                    Text("월평균 구독료", color = colors.muted, style = MaterialTheme.typography.titleMedium)
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.Bottom,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Text(
-                                            "${moneyFormatter.format(costs.monthlyAverageWon)}원",
-                                            modifier = Modifier.weight(1f),
-                                            style = MaterialTheme.typography.headlineLarge
-                                        )
-                                        Text("등록 ${subscriptions.size}개", color = colors.muted)
-                                    }
-                                }
-                                SubscriptionActionRow(
-                                    title = "+ 구독 추가",
-                                    enabled = !busy,
-                                    onClick = {
-                                        resetForm()
-                                        message = null
-                                        show(SubscriptionPage.SERVICE_PICKER)
-                                    }
+                                SubscriptionSummaryCard(
+                                    monthlyCost = "${moneyFormatter.format(costs.monthlyAverageWon)}원",
+                                    nextSubscription = upcoming.firstOrNull()
                                 )
-                                if (subscriptions.isEmpty()) {
-                                    DashboardCard {
-                                        Text("아직 등록한 구독이 없어요.", color = colors.muted)
-                                    }
+                                SubscriptionOverviewTabs(showMonthlySpending, enabled = !busy) {
+                                    showMonthlySpending = it
                                 }
                             }
                         }
                     }
                 }
-                itemsIndexed(items = subscriptions, key = { _, subscription -> subscription.id }) { index, subscription ->
-                    SubscriptionListRow(
-                        subscription = subscription,
-                        amount = "${moneyFormatter.format(subscription.amountWon)}원",
-                        today = today,
-                        first = index == 0,
-                        last = index == subscriptions.lastIndex,
-                        enabled = !busy,
-                        onOpen = { onOpenDetail(subscription.id) },
-                        onEdit = {
-                            resetForm()
-                            editingId = subscription.id
-                            selectedServiceId = subscription.catalogServiceId
-                            selectedPackage = subscription.appPackageName
-                            serviceName = subscription.serviceName
-                            amountText = subscription.amountWon.toString()
-                            cycle = subscription.billingCycle
-                            dateText = subscription.nextPaymentDate.toString()
-                            message = null
-                            show(SubscriptionPage.FORM)
-                        },
-                        onDelete = { deleteTarget = subscription }
-                    )
+                if (loaded && showMonthlySpending) {
+                    item {
+                        Column(
+                            Modifier.padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text("월별 결제 예정", color = colors.text, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "등록한 다음 결제일과 1회 결제액 기준이에요.",
+                                color = colors.muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "연간 환산 구독료 ${moneyFormatter.format(costs.annualWon)}원",
+                                color = colors.muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    if (scheduledMonths.isEmpty()) {
+                        item { DashboardCard { Text("등록한 결제 예정이 없어요.", color = colors.muted) } }
+                    }
+                    items(items = scheduledMonths, key = { it.month.toString() }) { month ->
+                        MonthlyScheduledPaymentCard(month, moneyFormatter)
+                    }
+                } else if (loaded) {
+                    item {
+                        if (subscriptions.isEmpty()) {
+                            DashboardCard { Text("아직 등록한 구독이 없어요.", color = colors.muted) }
+                        } else {
+                            Text(
+                                "결제 예정일순",
+                                modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
+                                color = colors.muted,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                    items(items = orderedSubscriptions, key = { it.id }) { subscription ->
+                        SubscriptionListRow(
+                            subscription = subscription,
+                            amount = "${moneyFormatter.format(subscription.amountWon)}원",
+                            today = today,
+                            enabled = !busy,
+                            onOpen = { onOpenDetail(subscription.id) },
+                            onEdit = {
+                                resetForm()
+                                editingId = subscription.id
+                                selectedServiceId = subscription.catalogServiceId
+                                selectedPackage = subscription.appPackageName
+                                serviceName = subscription.serviceName
+                                amountText = subscription.amountWon.toString()
+                                cycle = subscription.billingCycle
+                                dateText = subscription.nextPaymentDate.toString()
+                                message = null
+                                show(SubscriptionPage.FORM)
+                            },
+                            onDelete = { deleteTarget = subscription }
+                        )
+                    }
                 }
             }
         }
@@ -600,8 +637,6 @@ private fun SubscriptionListRow(
     subscription: Subscription,
     amount: String,
     today: LocalDate,
-    first: Boolean,
-    last: Boolean,
     enabled: Boolean,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
@@ -615,16 +650,14 @@ private fun SubscriptionListRow(
         daysUntilPayment == 0L -> "오늘 결제"
         else -> "${-daysUntilPayment}일 경과"
     }
-    val corner = MaterialTheme.shapes.large
-    val square = CornerSize(0.dp)
-    val shape = corner.copy(
-        topStart = if (first) corner.topStart else square,
-        topEnd = if (first) corner.topEnd else square,
-        bottomStart = if (last) corner.bottomStart else square,
-        bottomEnd = if (last) corner.bottomEnd else square
-    )
+    val service = CatalogService.fromId(subscription.catalogServiceId)
+        ?: CatalogService.entries.firstOrNull { it.displayName.equals(subscription.serviceName, ignoreCase = true) }
     var menuExpanded by remember { mutableStateOf(false) }
-    Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = colors.surface) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surface
+    ) {
         Column {
             Row(
                 Modifier.fillMaxWidth().padding(end = 4.dp),
@@ -633,21 +666,29 @@ private fun SubscriptionListRow(
                 Row(
                     Modifier.weight(1f)
                         .clickable(enabled = enabled, role = Role.Button, onClickLabel = "구독 상세 보기", onClick = onOpen)
-                        .heightIn(min = 59.dp)
-                        .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+                        .heightIn(min = 64.dp)
+                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(subscription.serviceName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(0.75f)) {
-                        Text(amount, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
+                    CatalogServiceBadge(service, Modifier.size(36.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(subscription.serviceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "$cycle · $paymentStatus",
+                            "$cycle · ${subscription.nextPaymentDate.format(subscriptionShortDate)}",
                             color = colors.muted,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    DashboardIcon(DashboardGlyph.ARROW, colors.muted)
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 116.dp)) {
+                        Text(amount, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+                        Text(
+                            paymentStatus,
+                            color = if (daysUntilPayment in 0L..3L) colors.accent else colors.muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    DashboardIcon(DashboardGlyph.ARROW, colors.accent)
                 }
                 Box {
                     IconButton(onClick = { menuExpanded = true }, enabled = enabled) {
@@ -665,7 +706,6 @@ private fun SubscriptionListRow(
                     }
                 }
             }
-            if (!last) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = colors.tile)
         }
     }
 }

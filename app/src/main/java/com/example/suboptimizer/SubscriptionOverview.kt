@@ -3,6 +3,7 @@ package com.example.suboptimizer
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.YearMonth
 
 internal sealed interface SavedSubscriptions {
     data object Loading : SavedSubscriptions
@@ -23,3 +24,14 @@ internal fun subscriptionCosts(subscriptions: List<Subscription>): SubscriptionC
 
 internal fun upcomingSubscriptions(subscriptions: List<Subscription>, today: LocalDate): List<Subscription> =
     subscriptions.filter { !it.nextPaymentDate.isBefore(today) }.sortedBy { it.nextPaymentDate }
+
+internal data class ScheduledSubscriptionMonth(
+    val month: YearMonth,
+    val subscriptions: List<Subscription>,
+    val totalWon: BigDecimal
+)
+
+internal fun scheduledSubscriptionMonths(upcoming: List<Subscription>): List<ScheduledSubscriptionMonth> =
+    upcoming.groupBy { YearMonth.from(it.nextPaymentDate) }.map { (month, subscriptions) ->
+        ScheduledSubscriptionMonth(month, subscriptions, subscriptions.sumOf { BigDecimal.valueOf(it.amountWon) })
+    }
