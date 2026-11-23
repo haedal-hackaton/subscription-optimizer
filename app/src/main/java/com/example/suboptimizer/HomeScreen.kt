@@ -1,13 +1,18 @@
 package com.example.suboptimizer
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -115,6 +122,12 @@ internal fun HomeScreen(
 ) {
     val colors = dashboardColors()
     val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
+    val walletTrigger = remember { WalletTapTrigger() }
+    var showWallet by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        walletTrigger.reset()
+        showWallet = false
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
@@ -166,14 +179,24 @@ internal fun HomeScreen(
                 val upcoming = upcomingSubscriptions(subscriptions, today)
                 item {
                     DashboardCard {
-                        Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
-                        Text(
-                            "${money.format(costs.monthlyAverageWon)}원",
-                            color = colors.text,
-                            fontSize = 38.sp,
-                            lineHeight = 45.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clickable(
+                                interactionSource = null,
+                                indication = null
+                            ) {
+                                if (walletTrigger.tap(SystemClock.uptimeMillis())) showWallet = true
+                            },
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
+                            Text(
+                                "${money.format(costs.monthlyAverageWon)}원",
+                                color = colors.text,
+                                fontSize = 38.sp,
+                                lineHeight = 45.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -263,6 +286,7 @@ internal fun HomeScreen(
             }
         }
     }
+    if (showWallet) WalletEasterEgg { showWallet = false }
 }
 
 @Composable
