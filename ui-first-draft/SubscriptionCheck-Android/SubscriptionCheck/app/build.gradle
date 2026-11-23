@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'kr.suboptimizer.walletpreview'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'kr.suboptimizer.walletpreview'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+}
