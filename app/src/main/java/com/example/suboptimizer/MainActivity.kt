@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.suboptimizer.ui.theme.SubOptimizerTheme
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
     private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
+    private val myBoxStore by lazy { MyBoxStore(applicationContext) }
     private val spotifyPlaybackStore by lazy { SpotifyPlaybackStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
@@ -259,6 +261,7 @@ class MainActivity : ComponentActivity() {
                                                 openNotificationAccessFromDetail()
                                             }
                                         },
+                                        myBoxStorageCard = { MyBoxStorageCard(myBoxStore) },
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
@@ -315,12 +318,22 @@ class MainActivity : ComponentActivity() {
         onOpenMobilePlan: () -> Unit
     ) {
         val colors = dashboardColors()
+        val hasMyBoxData by produceState(false) {
+            try {
+                myBoxStore.storage.collect { value = it.connected || it.manual != null }
+            } catch (_: IOException) {
+                value = false
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { DashboardPageHeader("설정", onBack = onBack) }
+            if (hasMyBoxData) {
+                item { MyBoxStorageCard(myBoxStore, refreshOnOpen = false) }
+            }
             item {
                 Surface(
                     onClick = onOpenMobilePlan,

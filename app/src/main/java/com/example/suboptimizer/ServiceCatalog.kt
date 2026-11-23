@@ -12,7 +12,8 @@ internal enum class CatalogService(
     val usageGuide: String,
     val app: CatalogApp? = null,
     val hasWeeklyUsage: Boolean = false,
-    val supportsUsageReview: Boolean = hasWeeklyUsage
+    val supportsUsageReview: Boolean = hasWeeklyUsage,
+    val availableForRegistration: Boolean = true
 ) {
     YOUTUBE_PREMIUM(
         "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
@@ -45,7 +46,15 @@ internal enum class CatalogService(
         CatalogApp("ChatGPT", "com.openai.chatgpt"), hasWeeklyUsage = true
     ),
     MICROSOFT_365(
-        "microsoft_365", "Microsoft 365", "저장공간·라이선스 이용 분석은 아직 지원하지 않습니다."
+        "microsoft_365", "Microsoft 365", "이전에 등록한 구독이에요. 저장공간·라이선스 이용 분석은 지원하지 않아요.",
+        availableForRegistration = false
+    ),
+    MILLIE(
+        "millie", "밀리의서재", "$WEEKLY_FOREGROUND_USAGE 독서 중인지 구분하거나 화면을 끈 오디오북 재생을 집계할 수 없어요.",
+        CatalogApp("밀리의서재", "kr.co.millie.millieshelf"), hasWeeklyUsage = true, supportsUsageReview = false
+    ),
+    NAVER_MYBOX(
+        "naver_mybox", "네이버 MYBOX+", "공식 MYBOX API에서 사용량과 전체 용량을 조회하거나 직접 기록할 수 있어요."
     );
 
     companion object {

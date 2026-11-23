@@ -37,7 +37,7 @@ internal fun UsageHistoryCard(
             usageState == UsageQueryState.Loading ->
                 Text("$appName 사용 기록을 조회하고 있어요.", color = colors.muted)
             historyError -> Text(
-                "저장한 YouTube 사용 기록을 읽거나 갱신하지 못했어요.",
+                "저장한 $appName 사용 기록을 읽거나 갱신하지 못했어요.",
                 color = colors.urgent
             )
             summary == null -> Text("저장한 사용 기록을 불러오고 있어요.", color = colors.muted)

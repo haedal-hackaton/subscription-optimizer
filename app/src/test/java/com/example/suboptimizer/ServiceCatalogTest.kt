@@ -7,11 +7,21 @@ import org.junit.Test
 
 class ServiceCatalogTest {
     @Test
+    fun pickerOffersMillieAndMyBoxButPreservesLegacyMicrosoftId() {
+        val choices = servicePickerRows.flatten().map { it.id }
+        assertTrue("millie" in choices)
+        assertTrue("naver_mybox" in choices)
+        assertTrue("microsoft_365" !in choices)
+        assertEquals("Microsoft 365", CatalogService.fromId("microsoft_365")?.displayName)
+        assertEquals("millie", CatalogService.forPackage("kr.co.millie.millieshelf")?.id)
+    }
+
+    @Test
     fun containsExactlyTheOfficialServicesWithUniqueStableIds() {
         assertEquals(
             listOf("YouTube Premium", "Netflix", "TVING", "Spotify",
-                "쿠팡 와우", "네이버플러스", "ChatGPT", "Microsoft 365"),
-            CatalogService.entries.map { it.displayName }
+                "쿠팡 와우", "네이버플러스", "ChatGPT", "밀리의서재", "네이버 MYBOX+"),
+            CatalogService.entries.filter { it.availableForRegistration }.map { it.displayName }
         )
         assertEquals(CatalogService.entries.size, CatalogService.entries.map { it.id }.toSet().size)
         for (service in CatalogService.entries) {
@@ -31,7 +41,7 @@ class ServiceCatalogTest {
     fun mapsOnlySupportedForegroundAppsAndListsUnsupportedMetrics() {
         assertEquals(
             setOf("com.google.android.youtube", "com.netflix.mediaclient", "net.cj.cjhv.gs.tving",
-                "com.spotify.music", "com.openai.chatgpt"),
+                "com.spotify.music", "com.openai.chatgpt", "kr.co.millie.millieshelf"),
             CatalogService.entries.mapNotNull { it.app?.packageName }.toSet()
         )
         assertEquals(CatalogService.SPOTIFY, CatalogService.forPackage("com.spotify.music"))

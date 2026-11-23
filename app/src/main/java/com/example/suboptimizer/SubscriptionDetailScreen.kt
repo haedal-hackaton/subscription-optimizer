@@ -24,6 +24,7 @@ internal fun SubscriptionDetailScreen(
     usageHistoryError: Boolean = false,
     spotifyPlaybackCard: (@Composable () -> Unit)? = null,
     naverRewardCard: (@Composable () -> Unit)? = null,
+    myBoxStorageCard: (@Composable () -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -105,7 +106,10 @@ internal fun SubscriptionDetailScreen(
                     if (service == CatalogService.NAVER_PLUS && naverRewardCard != null) {
                         item { naverRewardCard() }
                     }
-                    val showUsage = !isWow || !subscription.appPackageName.isNullOrBlank()
+                    if (service == CatalogService.NAVER_MYBOX && myBoxStorageCard != null) {
+                        item { myBoxStorageCard() }
+                    }
+                    val showUsage = (!isWow && service != CatalogService.NAVER_MYBOX) || !subscription.appPackageName.isNullOrBlank()
                     if (showUsage) {
                         item {
                             LinkedUsageCard(

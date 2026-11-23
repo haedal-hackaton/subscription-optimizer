@@ -29,6 +29,8 @@ internal val CatalogService.categoryLabel: String
         CatalogService.COUPANG_WOW, CatalogService.NAVER_PLUS -> "쇼핑 멤버십"
         CatalogService.CHATGPT -> "AI 도구"
         CatalogService.MICROSOFT_365 -> "생산성 도구"
+        CatalogService.MILLIE -> "전자책 구독"
+        CatalogService.NAVER_MYBOX -> "클라우드 저장공간"
     }
 
 @Composable
@@ -39,6 +41,8 @@ internal fun CatalogServiceBadge(service: CatalogService?, modifier: Modifier = 
         CatalogService.NAVER_PLUS -> Color(0xFF007A55)
         CatalogService.TVING -> Color(0xFFCA003E)
         CatalogService.CHATGPT -> Color(0xFF20594B)
+        CatalogService.MILLIE -> Color(0xFFFFDA53)
+        CatalogService.NAVER_MYBOX -> Color(0xFF05A674)
         CatalogService.COUPANG_WOW, CatalogService.MICROSOFT_365, CatalogService.YOUTUBE_PREMIUM -> Color(0xFFF4F6FB)
         null -> colors.tile
     }
@@ -51,6 +55,8 @@ internal fun CatalogServiceBadge(service: CatalogService?, modifier: Modifier = 
             CatalogService.NAVER_PLUS -> BadgeText("N+", Color.White, 19)
             CatalogService.TVING -> BadgeText("T", Color.White, 21)
             CatalogService.CHATGPT -> BadgeText("AI", Color.White, 17)
+            CatalogService.MILLIE -> BadgeText("밀리", Color(0xFF201C0F), 14)
+            CatalogService.NAVER_MYBOX -> BadgeText("MY", Color.White, 15)
             CatalogService.COUPANG_WOW -> BadgeText("WOW", Color(0xFF234C9E), 12)
             CatalogService.YOUTUBE_PREMIUM -> Canvas(Modifier.size(29.dp, 21.dp)) {
                 drawRoundRect(Color(0xFFDC2626), cornerRadius = CornerRadius(size.height * 0.25f))

@@ -30,11 +30,12 @@ internal val subscriptionShortDate: DateTimeFormatter = DateTimeFormatter.ofPatt
 
 private val pickerLeadServices = listOf(
     CatalogService.NETFLIX, CatalogService.YOUTUBE_PREMIUM, CatalogService.SPOTIFY,
-    CatalogService.COUPANG_WOW, CatalogService.NAVER_PLUS, CatalogService.MICROSOFT_365
+    CatalogService.COUPANG_WOW, CatalogService.NAVER_PLUS, CatalogService.MILLIE
 )
 
 internal val servicePickerRows: List<List<CatalogService>> =
-    (pickerLeadServices + CatalogService.entries.filterNot { it in pickerLeadServices }).chunked(2)
+    (pickerLeadServices + CatalogService.entries.filter { it.availableForRegistration && it !in pickerLeadServices })
+        .chunked(2)
 
 @Composable
 internal fun SubscriptionSummaryCard(monthlyCost: String, nextSubscription: Subscription?) {
