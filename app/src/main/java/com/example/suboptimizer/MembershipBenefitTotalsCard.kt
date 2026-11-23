@@ -1,5 +1,7 @@
 package com.example.suboptimizer
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.IOException
@@ -136,14 +139,29 @@ internal fun MembershipBenefitTotalsCard(
 
     if (showEditor) {
         val current = editing
+        val context = LocalContext.current
         var start by remember { mutableStateOf(current?.start?.toString().orEmpty()) }
         var end by remember { mutableStateOf(current?.end?.toString().orEmpty()) }
         var amount by remember { mutableStateOf(current?.amount?.toString().orEmpty()) }
+        var coupangLaunchFailed by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!writing) showEditor = false },
             title = { Text(if (current == null) "기간 합계 입력" else "기간 합계 수정") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (service == CatalogService.COUPANG_WOW) {
+                        OutlinedButton(enabled = !writing, onClick = {
+                            coupangLaunchFailed = !openCoupangApp(context)
+                        }) { Text("쿠팡 앱 열기") }
+                        Text(
+                            "마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요.",
+                            color = colors.muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (coupangLaunchFailed) {
+                            Text("쿠팡 앱을 열 수 없어요. 쿠팡 앱 설치 상태를 확인해 주세요.", color = colors.urgent)
+                        }
+                    }
                     Text("공식 내역에서 확인한 이용 기간의 시작일과 마지막 날을 입력해 주세요.")
                     OutlinedTextField(
                         value = start, onValueChange = { start = it }, label = { Text("시작일 (YYYY-MM-DD)") },
@@ -185,6 +203,18 @@ internal fun MembershipBenefitTotalsCard(
             },
             dismissButton = { TextButton(enabled = !writing, onClick = { deleting = null }) { Text("취소") } }
         )
+    }
+}
+
+private fun openCoupangApp(context: Context): Boolean {
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(COUPANG_SHOPPING_PACKAGE) ?: return false
+    return try {
+        context.startActivity(launchIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }
 

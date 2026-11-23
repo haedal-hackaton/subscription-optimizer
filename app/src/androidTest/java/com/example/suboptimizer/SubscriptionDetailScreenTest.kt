@@ -109,6 +109,25 @@ class SubscriptionDetailScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun wowPeriodEditorOffersTheCoupangAppShortcut() {
+        val wow = Subscription(
+            "쿠팡 와우", 7890, BillingCycle.MONTHLY, LocalDate.now().plusDays(1),
+            catalogServiceId = CatalogService.COUPANG_WOW.id
+        )
+        showDetail(wow.id, listOf(wow), UsageQueryState.AccessDenied)
+
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("이용 기간별 혜택 합계"))
+        compose.waitUntilAtLeastOneExists(hasText("기간 합계 입력"), timeoutMillis = 5_000)
+        scroll.performScrollToNode(hasText("기간 합계 입력"))
+        compose.onNodeWithText("기간 합계 입력").performClick()
+
+        compose.onNodeWithText("쿠팡 앱 열기").assertIsDisplayed()
+        compose.onNodeWithText("마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요.").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun naverDetailComparesConfirmedPointsWithTheAnnualPlansMonthlyAverage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("naver-benefit-detail", ".preferences_pb", context.cacheDir)
@@ -135,6 +154,9 @@ class SubscriptionDetailScreenTest {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(difference))
             compose.onNodeWithText("등록 연간 구독료의 월평균 · 3,900원").assertExists()
             compose.onNodeWithText(difference).assertIsDisplayed()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText("기간 합계 입력"))
+            compose.onNodeWithText("기간 합계 입력").performClick()
+            compose.onNodeWithText("쿠팡 앱 열기").assertDoesNotExist()
         } finally {
             runBlocking { job.cancelAndJoin() }
             file.delete()
