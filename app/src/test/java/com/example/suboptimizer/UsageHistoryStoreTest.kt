@@ -12,15 +12,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class UsageHistoryStoreTest {
-    private val youtube = CatalogService.YOUTUBE_PREMIUM
-    private val netflix = CatalogService.NETFLIX
+    private val youtube = YOUTUBE_PACKAGE_NAME
+    private val netflix = "com.netflix.mediaclient"
 
     @get:Rule
     val folder = TemporaryFolder()
@@ -84,27 +83,24 @@ class UsageHistoryStoreTest {
     }
 
     @Test
-    fun recordsCompletedTvingUsageOnlyForAnExplicitMatchingSubscription() = runBlocking {
+    fun recordsCompletedUsageForALegacyPackageWithoutSavingOtherAppsOrToday() = runBlocking {
         val job = Job()
         try {
             val store = UsageHistoryStore(open(job))
             val window = UsageWindow(Instant.parse("2026-11-22T05:00:00Z"), ZoneId.of("Asia/Seoul"))
-            val tving = Subscription(
-                "TVING", 10_000L, BillingCycle.MONTHLY, window.dates.last(),
-                appPackageName = "net.cj.cjhv.gs.tving", catalogServiceId = CatalogService.TVING.id
-            )
+            val packageName = "com.example.legacy"
             val snapshot = UsageSnapshot(window, mapOf(
-                "net.cj.cjhv.gs.tving" to listOf(0L, 0L, 0L, 0L, 0L, 240_000L, 60_000L),
+                packageName to listOf(0L, 0L, 0L, 0L, 0L, 240_000L, 60_000L),
                 YOUTUBE_PACKAGE_NAME to List(7) { 360_000L }
             ), emptyList())
 
-            assertNull(tving.copy(catalogServiceId = null).weeklyUsageService())
-            assertNull(tving.copy(appPackageName = YOUTUBE_PACKAGE_NAME).weeklyUsageService())
-            val history = store.record(snapshot, setOfNotNull(tving.weeklyUsageService()))
+            val history = store.record(snapshot, setOf(packageName))
             assertEquals(
-                mapOf(CatalogService.TVING to listOf(ObservedUsageDay(window.dates[5], window.zone.id, 240_000L))),
+                mapOf(packageName to listOf(ObservedUsageDay(window.dates[5], window.zone.id, 240_000L))),
                 history
             )
+            val noNewEvents = snapshot.copy(dailyByPackage = emptyMap())
+            assertEquals(history, store.record(noNewEvents, setOf(packageName)))
         } finally {
             job.cancelAndJoin()
         }
@@ -113,8 +109,8 @@ class UsageHistoryStoreTest {
     private fun snapshot(date: String, zoneId: String, yesterday: Long, netflixYesterday: Long = 0L): UsageSnapshot {
         val window = UsageWindow(Instant.parse("${date}T05:00:00Z"), ZoneId.of(zoneId))
         val values = mapOf(
-            YOUTUBE_PACKAGE_NAME to List(7) { if (it == 5) yesterday else 0L },
-            "com.netflix.mediaclient" to List(7) { if (it == 5) netflixYesterday else 0L }
+            youtube to List(7) { if (it == 5) yesterday else 0L },
+            netflix to List(7) { if (it == 5) netflixYesterday else 0L }
         )
         return UsageSnapshot(window, values, emptyList())
     }

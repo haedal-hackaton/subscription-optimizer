@@ -674,7 +674,8 @@ private fun SubscriptionListRow(
 internal fun LinkedAppUsage(
     packageName: String,
     usageState: UsageQueryState,
-    showDaily: Boolean = true
+    history: List<ObservedUsageDay> = emptyList(),
+    period: UsagePeriod = UsagePeriod.WEEK
 ) {
     when (usageState) {
         UsageQueryState.AccessDenied -> Text("사용량: 사용 기록 접근 권한 필요")
@@ -682,8 +683,11 @@ internal fun LinkedAppUsage(
         is UsageQueryState.Failed -> Text("사용량: 조회 실패")
         is UsageQueryState.Available -> {
             val snapshot = usageState.snapshot
-            val dates = snapshot.window.dates
-            val daily = snapshot.dailyByPackage[packageName]
+            val today = snapshot.window.dates.last()
+            val summary = remember(snapshot, packageName, history, period) {
+                observedUsagePeriod(snapshot, packageName, history, period)
+            }
+            var showMonthDays by rememberSaveable(packageName, period) { mutableStateOf(false) }
             val colors = dashboardColors()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -693,19 +697,39 @@ internal fun LinkedAppUsage(
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "최근 7일 전면 사용 합계 (조회 기록 기준)",
+                        "최근 ${period.days}일 전면 사용 합계 (조회 기록 기준)",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.muted
                     )
                     Text(
-                        daily?.let { formatUsageDuration(it.sum()) } ?: "조회된 기록 없음",
+                        summary.totalMillis?.let(::formatUsageDuration) ?: "조회된 기록 없음",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    if (showDaily) {
+                    Text(
+                        if (summary.observedDays > 0) "사용이 관측된 날 · ${summary.observedDays}일"
+                        else "관측된 사용일 없음",
+                        color = colors.muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (period == UsagePeriod.MONTH) {
+                        if (summary.observedDays < period.days) {
+                            Text(
+                                if (summary.observedDays == 0) "기록 수집 중 · 확인된 날짜가 아직 없어요."
+                                else "확인된 날짜만 합산했어요. 다른 날짜는 사용 여부를 알 수 없어요.",
+                                color = colors.muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        TextButton(onClick = { showMonthDays = !showMonthDays }) {
+                            Text(if (showMonthDays) "일별 기록 접기" else "일별 기록 보기")
+                        }
+                    }
+                    if (period == UsagePeriod.WEEK || showMonthDays) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        for ((index, date) in dates.withIndex()) {
-                            val dayLabel = if (index == dates.lastIndex) "$date (조회일 · 부분)" else date.toString()
-                            val duration = daily?.get(index)?.takeIf { it > 0L }
+                        val daily = if (period == UsagePeriod.MONTH) summary.dailyMillis.entries.reversed()
+                            else summary.dailyMillis.entries
+                        for ((date, duration) in daily) {
+                            val dayLabel = if (date == today) "$date (조회일 · 부분)" else date.toString()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -25,11 +25,14 @@ internal fun UsageAnalysisScreen(
     settingsError: String?,
     onRefresh: () -> Unit,
     onOpenAccessSettings: () -> Unit,
-    onRetrySubscriptions: () -> Unit
+    onRetrySubscriptions: () -> Unit,
+    historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
+    usageHistoryError: Boolean = false
 ) {
     val colors = dashboardColors()
     val snapshot = (usageState as? UsageQueryState.Available)?.snapshot
     var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -38,7 +41,16 @@ internal fun UsageAnalysisScreen(
         item { DashboardPageHeader("사용 분석") }
         item {
             DashboardCard {
-                Text("연결 앱 최근 7일", style = MaterialTheme.typography.titleLarge)
+                Text("연결 앱 사용 기록", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in UsagePeriod.entries) {
+                        FilterChip(
+                            selected = period == option,
+                            onClick = { period = option },
+                            label = { Text("${option.days}일") }
+                        )
+                    }
+                }
                 when (usageState) {
                     UsageQueryState.Loading -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -50,12 +62,21 @@ internal fun UsageAnalysisScreen(
                     is UsageQueryState.Failed -> Text("조회 실패: ${usageState.message}", color = colors.urgent)
                     is UsageQueryState.Available -> {
                         val window = usageState.snapshot.window
-                        Text(window.formatRange(window.startMillis), color = colors.muted)
+                        val start = period.startDate(window.dates.last()).atStartOfDay(window.zone).toInstant()
+                        Text(window.formatRange(start.toEpochMilli()), color = colors.muted)
                         Text(
                             "오늘은 조회 시점까지 집계합니다. Android 기록 보관 기간이나 누락으로 일부 날짜의 기록이 없을 수 있습니다.",
                             color = colors.muted,
                             style = MaterialTheme.typography.bodySmall
                         )
+                        if (period == UsagePeriod.MONTH) {
+                            Text(
+                                if (usageHistoryError) "저장한 기록을 읽지 못해 지금 조회한 기록을 표시해요."
+                                else "앱을 열거나 새로고침할 때 확인된 날짜별 기록을 기기에 쌓아요.",
+                                color = if (usageHistoryError) colors.urgent else colors.muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
                 settingsError?.let { Text(it, color = colors.urgent) }
@@ -95,7 +116,7 @@ internal fun UsageAnalysisScreen(
                         colors = colors,
                         expanded = expanded,
                         onToggle = { expandedPackage = if (expanded) null else packageName }
-                    ) { LinkedAppUsage(packageName, usageState) }
+                    ) { LinkedAppUsage(packageName, usageState, historyByPackage[packageName].orEmpty(), period) }
                 }
             }
         }

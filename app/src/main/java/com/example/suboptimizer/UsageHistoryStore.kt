@@ -16,15 +16,14 @@ internal class UsageHistoryStore(private val dataStore: DataStore<Preferences>) 
 
     suspend fun record(
         snapshot: UsageSnapshot,
-        services: Set<CatalogService>
-    ): Map<CatalogService, List<ObservedUsageDay>> {
-        if (services.isEmpty()) return emptyMap()
+        packages: Set<String>
+    ): Map<String, List<ObservedUsageDay>> {
+        if (packages.isEmpty()) return emptyMap()
 
         val cutoff = snapshot.window.dates.last().minusDays(56)
         val updated = dataStore.edit { preferences ->
-            for (service in services) {
-                val packageName = requireNotNull(service.app).packageName
-                val usageDaysKey = usageDaysKey(service)
+            for (packageName in packages) {
+                val usageDaysKey = usageDaysKey(packageName)
                 val previous = decode(preferences[usageDaysKey]).filter { !it.date.isBefore(cutoff) }
                 val byDateAndZone = previous.associateByTo(mutableMapOf()) { it.date to it.zoneId }
                 for (day in completedUsage(snapshot, packageName)) {
@@ -44,11 +43,17 @@ internal class UsageHistoryStore(private val dataStore: DataStore<Preferences>) 
                 }
             }
         }
-        return services.associateWith { decode(updated[usageDaysKey(it)]) }
+        return packages.associateWith { decode(updated[usageDaysKey(it)]) }
     }
 
-    private fun usageDaysKey(service: CatalogService): Preferences.Key<Set<String>> =
-        stringSetPreferencesKey(if (service == CatalogService.YOUTUBE_PREMIUM) "observed_days" else "${service.id}_observed_days")
+    private fun usageDaysKey(packageName: String): Preferences.Key<Set<String>> {
+        val service = CatalogService.forPackage(packageName)
+        return stringSetPreferencesKey(when (service) {
+            CatalogService.YOUTUBE_PREMIUM -> "observed_days"
+            null -> "app_observed_days:$packageName"
+            else -> "${service.id}_observed_days"
+        })
+    }
 
     private fun decode(values: Set<String>?): List<ObservedUsageDay> =
         values.orEmpty().map { value ->

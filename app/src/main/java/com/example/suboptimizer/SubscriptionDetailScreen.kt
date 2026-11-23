@@ -20,6 +20,7 @@ internal fun SubscriptionDetailScreen(
     usageSettingsError: String?,
     coupangMonitoring: CoupangMonitoring? = null,
     usageSummaries: Map<CatalogService, WeeklyUsageSummary> = emptyMap(),
+    historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
     usageHistoryError: Boolean = false,
     spotifyPlaybackCard: (@Composable () -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
@@ -103,7 +104,10 @@ internal fun SubscriptionDetailScreen(
                     val showUsage = !isWow || !subscription.appPackageName.isNullOrBlank()
                     if (showUsage) {
                         item {
-                            LinkedUsageCard(subscription, usageState, usageSettingsError, onRefreshUsage, onOpenUsageSettings)
+                            LinkedUsageCard(
+                                subscription, usageState, subscription.appPackageName?.let(historyByPackage::get).orEmpty(),
+                                usageSettingsError, onRefreshUsage, onOpenUsageSettings
+                            )
                         }
                     }
                     if (weeklyService != null) {
@@ -143,6 +147,7 @@ internal fun SubscriptionDetailScreen(
 private fun LinkedUsageCard(
     subscription: Subscription,
     usageState: UsageQueryState,
+    history: List<ObservedUsageDay>,
     settingsError: String?,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit
@@ -165,7 +170,7 @@ private fun LinkedUsageCard(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            LinkedAppUsage(packageName, usageState)
+            LinkedAppUsage(packageName, usageState, history)
             settingsError?.let { Text(it, color = colors.urgent) }
             when (usageState) {
                 UsageQueryState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())

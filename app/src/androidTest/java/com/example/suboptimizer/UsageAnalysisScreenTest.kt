@@ -65,4 +65,33 @@ class UsageAnalysisScreenTest {
         compose.onNodeWithText("Netflix").performClick()
         compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertDoesNotExist()
     }
+
+    @Test
+    fun selectingThirtyDaysShowsSavedTimeAndKeepsTheLongDailyListCollapsed() {
+        val date = LocalDate.of(2026, 11, 22)
+        val packageName = YOUTUBE_PACKAGE_NAME
+        val records = listOf(Subscription("YouTube Premium", 14_900L, BillingCycle.MONTHLY, date, appPackageName = packageName))
+        val window = UsageWindow(Instant.parse("2026-11-22T12:00:00Z"), ZoneOffset.UTC)
+        val usage = UsageQueryState.Available(UsageSnapshot(window, emptyMap(), emptyList()))
+        val earlier = date.minusDays(20)
+
+        compose.setContent {
+            SubOptimizerTheme {
+                UsageAnalysisScreen(
+                    usage, SavedSubscriptions.Loaded(records), null, {}, {}, {},
+                    historyByPackage = mapOf(packageName to listOf(ObservedUsageDay(earlier, "Z", 180_000L)))
+                )
+            }
+        }
+
+        compose.onNodeWithText("30일").performClick()
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("YouTube"))
+        compose.onNodeWithText("YouTube").performClick()
+        list.performScrollToNode(hasText("사용이 관측된 날 · 1일"))
+        compose.onNodeWithText("0시간 3분 0초").assertExists()
+        compose.onNodeWithText(earlier.toString()).assertDoesNotExist()
+        compose.onNodeWithText("일별 기록 보기").performClick()
+        compose.onNodeWithText(earlier.toString()).assertExists()
+    }
 }

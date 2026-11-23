@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
     private val spotifyPlaybackStore by lazy { SpotifyPlaybackStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
-    private var usageHistory by mutableStateOf<Map<CatalogService, List<ObservedUsageDay>>>(emptyMap())
+    private var usageHistory by mutableStateOf<Map<String, List<ObservedUsageDay>>>(emptyMap())
     private var usageHistoryError by mutableStateOf(false)
     private var usageState by mutableStateOf<UsageQueryState>(UsageQueryState.Loading)
     private var usageSettingsError by mutableStateOf<String?>(null)
@@ -147,9 +147,10 @@ class MainActivity : ComponentActivity() {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
                 val usageSummaries = remember(usageHistory, today, zone) {
-                    usageHistory.mapValues { (service, history) ->
-                        weeklyUsageSummary(history, today, zone, detectDecline = service.supportsUsageReview)
-                    }
+                    CatalogService.entries.filter { it.hasWeeklyUsage }.mapNotNull { service ->
+                        val history = service.app?.packageName?.let(usageHistory::get) ?: return@mapNotNull null
+                        service to weeklyUsageSummary(history, today, zone, detectDecline = service.supportsUsageReview)
+                    }.toMap()
                 }
                 val usageWindow = (usageState as? UsageQueryState.Available)?.snapshot?.window
                 val usageDeclines = if (!usageHistoryError && usageWindow != null &&
@@ -245,6 +246,7 @@ class MainActivity : ComponentActivity() {
                                         usageSettingsError = usageSettingsError,
                                         coupangMonitoring = coupangMonitoring,
                                         usageSummaries = usageSummaries,
+                                        historyByPackage = usageHistory,
                                         usageHistoryError = usageHistoryError,
                                         spotifyPlaybackCard = {
                                             SpotifyPlaybackCard(spotifyPlaybackStore, notificationAccessGranted, today) {
@@ -273,7 +275,9 @@ class MainActivity : ComponentActivity() {
                                 settingsError = usageSettingsError,
                                 onRefresh = ::refreshUsage,
                                 onOpenAccessSettings = ::openUsageSettings,
-                                onRetrySubscriptions = { loadAttempt++ }
+                                onRetrySubscriptions = { loadAttempt++ },
+                                historyByPackage = usageHistory,
+                                usageHistoryError = usageHistoryError
                             )
                             DashboardPage.RECOMMENDATIONS -> SavingsRecommendationScreen(
                                 subscriptions = subscriptions,
@@ -500,10 +504,10 @@ class MainActivity : ComponentActivity() {
             usageHistory = if (result is UsageQueryState.Available) {
                 try {
                     withContext(Dispatchers.IO) {
-                        val services = subscriptionStore.subscriptions.first()
-                            .mapNotNull(Subscription::weeklyUsageService)
+                        val packages = subscriptionStore.subscriptions.first()
+                            .mapNotNull { it.appPackageName?.takeIf(String::isNotBlank) }
                             .toSet()
-                        usageHistoryStore.record(result.snapshot, services)
+                        usageHistoryStore.record(result.snapshot, packages)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
