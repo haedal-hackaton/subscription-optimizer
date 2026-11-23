@@ -39,7 +39,8 @@ class ServiceCatalogTest {
         assertTrue(CatalogService.SPOTIFY.usageGuide.contains("재생 감지"))
         assertTrue(CatalogService.SPOTIFY.usageGuide.contains("공식 계정 연동"))
         assertTrue(CatalogService.COUPANG_WOW.usageGuide.contains("주문·적립"))
-        assertTrue(CatalogService.NAVER_PLUS.usageGuide.contains("주문·적립"))
+        assertTrue(CatalogService.NAVER_PLUS.usageGuide.contains("적립 알림"))
+        assertTrue(CatalogService.NAVER_PLUS.usageGuide.contains("확정 멤버십 추가 적립 합계"))
         assertTrue(CatalogService.MICROSOFT_365.usageGuide.contains("저장공간·라이선스"))
     }
 }

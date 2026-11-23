@@ -23,6 +23,7 @@ internal fun SubscriptionDetailScreen(
     historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
     usageHistoryError: Boolean = false,
     spotifyPlaybackCard: (@Composable () -> Unit)? = null,
+    naverRewardCard: (@Composable () -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -101,6 +102,9 @@ internal fun SubscriptionDetailScreen(
                     if (weeklyService == CatalogService.SPOTIFY && spotifyPlaybackCard != null) {
                         item { spotifyPlaybackCard() }
                     }
+                    if (service == CatalogService.NAVER_PLUS && naverRewardCard != null) {
+                        item { naverRewardCard() }
+                    }
                     val showUsage = !isWow || !subscription.appPackageName.isNullOrBlank()
                     if (showUsage) {
                         item {
@@ -117,6 +121,14 @@ internal fun SubscriptionDetailScreen(
                     }
                     if (isWow && coupangMonitoring != null) {
                         item { CoupangOrderActivityCard(coupangMonitoring, onOpenCoupangSettings) }
+                    }
+                    membershipBenefitService(subscription)?.let { membershipService ->
+                        item {
+                            MembershipBenefitTotalsCard(subscription.id, membershipService, store) { writing ->
+                                savingBenefit = writing
+                                onWriteInProgressChanged(writing)
+                            }
+                        }
                     }
                     benefitItems?.invoke(this)
                     item {

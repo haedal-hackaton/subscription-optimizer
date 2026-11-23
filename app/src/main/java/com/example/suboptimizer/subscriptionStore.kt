@@ -92,6 +92,11 @@ class SubscriptionStore internal constructor(
             val previous = requireNotNull(current.firstOrNull { it.id == subscription.id }) {
                 "수정할 구독 정보를 찾을 수 없습니다."
             }
+            if (subscription.catalogServiceId != previous.catalogServiceId) {
+                require(preferences[membershipTotalsKey(subscription.id)] == null) {
+                    "이용 기간 합계가 남아 있어요. 서비스를 바꾸려면 합계 기록을 먼저 정리해 주세요."
+                }
+            }
             if (previous.catalogServiceId == CatalogService.COUPANG_WOW.id &&
                 subscription.catalogServiceId != previous.catalogServiceId
             ) {
@@ -120,8 +125,45 @@ class SubscriptionStore internal constructor(
                 current.filterNot { it.id == subscriptionId }
             )
             preferences.remove(wowBenefitsKey(subscriptionId))
+            preferences.remove(membershipTotalsKey(subscriptionId))
         }
     }
+
+    internal fun membershipBenefitTotals(subscriptionId: String): Flow<List<MembershipBenefitTotal>> =
+        dataStore.data.map { it[membershipTotalsKey(subscriptionId)] }
+            .distinctUntilChanged().map(::decodeMembershipTotals)
+
+    internal suspend fun saveMembershipBenefitTotal(subscriptionId: String, total: MembershipBenefitTotal) {
+        editMembershipTotals(subscriptionId) { current -> withMembershipBenefitTotal(current, total) }
+    }
+
+    internal suspend fun deleteMembershipBenefitTotal(subscriptionId: String, total: MembershipBenefitTotal) {
+        editMembershipTotals(subscriptionId) { current ->
+            current.filterNot { it.start == total.start && it.end == total.end }
+        }
+    }
+
+    private suspend fun editMembershipTotals(
+        subscriptionId: String,
+        editRecords: (List<MembershipBenefitTotal>) -> List<MembershipBenefitTotal>
+    ) {
+        dataStore.edit { preferences ->
+            val subscription = decode(preferences[subscriptionsKey]).firstOrNull { it.id == subscriptionId }
+            require(subscription?.let(::membershipBenefitService) != null) { "멤버십 구독을 찾을 수 없어요." }
+            val key = membershipTotalsKey(subscriptionId)
+            val updated = editRecords(decodeMembershipTotals(preferences[key]))
+            if (updated.isEmpty()) preferences.remove(key)
+            else preferences[key] = updated.mapTo(mutableSetOf()) { "${it.start}|${it.end}|${it.amount}" }
+        }
+    }
+
+    private fun membershipTotalsKey(subscriptionId: String) = stringSetPreferencesKey("membership_totals_$subscriptionId")
+
+    private fun decodeMembershipTotals(values: Set<String>?): List<MembershipBenefitTotal> =
+        values.orEmpty().map { stored ->
+            val (start, end, amount) = stored.split('|', limit = 3)
+            MembershipBenefitTotal(LocalDate.parse(start), LocalDate.parse(end), amount.toLong())
+        }.sortedByDescending { it.start }
 
     internal fun wowBenefits(subscriptionId: String): Flow<List<WowBenefit>> =
         dataStore.data

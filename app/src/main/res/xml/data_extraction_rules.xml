@@ -8,6 +8,7 @@
         <exclude domain="file" path="datastore/coupang_orders.preferences_pb" />
         <exclude domain="file" path="datastore/youtube_usage.preferences_pb" />
         <exclude domain="file" path="datastore/spotify_playback.preferences_pb" />
+        <exclude domain="file" path="datastore/naver_rewards.preferences_pb" />
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -17,5 +18,6 @@
         <exclude domain="file" path="datastore/coupang_orders.preferences_pb" />
         <exclude domain="file" path="datastore/youtube_usage.preferences_pb" />
         <exclude domain="file" path="datastore/spotify_playback.preferences_pb" />
+        <exclude domain="file" path="datastore/naver_rewards.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

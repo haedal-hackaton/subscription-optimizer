@@ -2,7 +2,6 @@ package com.example.suboptimizer
 
 private const val FOREGROUND_USAGE = "연결한 Android 앱의 전면 사용 시간을 표시합니다."
 private const val WEEKLY_FOREGROUND_USAGE = "$FOREGROUND_USAGE 주별 전면 사용 추이도 확인할 수 있어요."
-private const val SHOPPING_LIMIT = "주문·적립 분석은 아직 지원하지 않습니다."
 internal const val YOUTUBE_PACKAGE_NAME = "com.google.android.youtube"
 
 internal data class CatalogApp(val displayName: String, val packageName: String)
@@ -37,7 +36,10 @@ internal enum class CatalogService(
         "coupang_wow", "쿠팡 와우",
         "와우 회원 할인액을 직접 기록할 수 있어요. 주문·적립 내역은 자동으로 가져오지 않습니다."
     ),
-    NAVER_PLUS("naver_plus", "네이버플러스", SHOPPING_LIMIT),
+    NAVER_PLUS(
+        "naver_plus", "네이버플러스",
+        "네이버·Npay에서 확인 가능한 적립 알림을 관측해요. 공식 내역의 확정 멤버십 추가 적립 합계를 이용 기간별로 입력할 수 있어요."
+    ),
     CHATGPT(
         "chatgpt", "ChatGPT", "$WEEKLY_FOREGROUND_USAGE 웹이나 다른 기기에서 쓴 시간은 포함하지 않아요.",
         CatalogApp("ChatGPT", "com.openai.chatgpt"), hasWeeklyUsage = true

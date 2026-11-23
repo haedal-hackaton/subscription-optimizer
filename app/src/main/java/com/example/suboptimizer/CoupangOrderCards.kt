@@ -43,6 +43,11 @@ internal fun CoupangOrderSettingsCard(
             color = colors.muted,
             style = MaterialTheme.typography.bodyMedium
         )
+        Text(
+            "알림을 꺼두었다면 내 구독의 쿠팡 와우 상세에서 이용 기간별로 확인한 혜택 합계를 한 번씩 기록할 수 있어요.",
+            color = colors.muted,
+            style = MaterialTheme.typography.bodySmall
+        )
         when {
             snapshot == null && message == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             snapshot == null -> Unit

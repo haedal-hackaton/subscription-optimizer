@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var coupangSettingsMessage by mutableStateOf<String?>(null)
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
+    private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
     private val spotifyPlaybackStore by lazy { SpotifyPlaybackStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
@@ -250,11 +251,12 @@ class MainActivity : ComponentActivity() {
                                         usageHistoryError = usageHistoryError,
                                         spotifyPlaybackCard = {
                                             SpotifyPlaybackCard(spotifyPlaybackStore, notificationAccessGranted, today) {
-                                                if (!openNotificationListenerSettings()) {
-                                                    Toast.makeText(
-                                                        this@MainActivity, "알림 접근 설정을 열 수 없어요.", Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
+                                                openNotificationAccessFromDetail()
+                                            }
+                                        },
+                                        naverRewardCard = {
+                                            NaverRewardCard(naverRewardStore, notificationAccessGranted, today, zone) {
+                                                openNotificationAccessFromDetail()
                                             }
                                         },
                                         onOpenCoupangSettings = {
@@ -455,6 +457,12 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             false
         }
+
+    private fun openNotificationAccessFromDetail() {
+        if (!openNotificationListenerSettings()) {
+            Toast.makeText(this, "알림 접근 설정을 열 수 없어요.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun openCoupangReceiptGuide() {
         try {
