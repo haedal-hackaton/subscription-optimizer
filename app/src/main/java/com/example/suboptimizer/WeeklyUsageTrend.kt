@@ -35,11 +35,20 @@ internal fun weeklyUsageSummary(
     today: LocalDate,
     zone: ZoneId,
     detectDecline: Boolean = true
+): WeeklyUsageSummary = weeklyUsageSummary(
+    archive.filter { it.zoneId == zone.id }.associate { it.date to it.foregroundMillis },
+    today,
+    detectDecline
+)
+
+internal fun weeklyUsageSummary(
+    records: Map<LocalDate, Long>,
+    today: LocalDate,
+    detectDecline: Boolean = true
 ): WeeklyUsageSummary {
-    val records = archive.filter { it.zoneId == zone.id }.associateBy { it.date }
     val oldest = today.minusDays(21)
     val daysByWeek = List(3) { week ->
-        List(7) { offset -> records[oldest.plusDays(week * 7L + offset)]?.foregroundMillis }
+        List(7) { offset -> records[oldest.plusDays(week * 7L + offset)] }
     }
     val weeks = daysByWeek.mapIndexed { index, days ->
         val start = oldest.plusDays(index * 7L)

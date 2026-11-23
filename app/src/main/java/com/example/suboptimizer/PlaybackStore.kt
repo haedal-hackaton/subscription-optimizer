@@ -34,6 +34,7 @@ internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val 
     private val enabledKey = booleanPreferencesKey("${keyPrefix}enabled")
     private val revisionKey = longPreferencesKey("${keyPrefix}revision")
     private val dailyKey = stringSetPreferencesKey("${keyPrefix}daily_millis")
+    val historyPeriod = if (service == CatalogService.SPOTIFY) UsagePeriod.MONTH else UsagePeriod.WEEK
 
     val snapshot: Flow<PlaybackSnapshot> = dataStore.data.map { preferences ->
         PlaybackSnapshot(
@@ -59,12 +60,14 @@ internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val 
 
     suspend fun record(revision: Long, daily: Map<LocalDate, Long>, today: LocalDate) {
         if (daily.isEmpty()) return
-        val cutoff = today.minusDays(6)
+        val cutoff = historyPeriod.startDate(today)
         dataStore.edit { preferences ->
             if (preferences[enabledKey] != true || preferences[revisionKey] != revision) return@edit
-            val totals = decode(preferences).filterKeys { !it.isBefore(cutoff) }.toMutableMap()
+            val totals = decode(preferences).filterKeys { it >= cutoff }.toMutableMap()
             for ((date, millis) in daily) {
-                totals[date] = (totals[date] ?: 0L) + millis
+                if (date in cutoff..today && millis > 0L) {
+                    totals[date] = (totals[date] ?: 0L) + millis
+                }
             }
             preferences[dailyKey] = totals.mapTo(mutableSetOf()) { (date, millis) -> "$date|$millis" }
         }

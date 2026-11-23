@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -16,9 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -38,6 +41,8 @@ internal fun PlaybackCard(
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var selectedPeriod by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
+    var showMonthDays by rememberSaveable { mutableStateOf(false) }
     val result by produceState<Result<PlaybackSnapshot>?>(null, store) {
         try {
             store.snapshot.collect { value = Result.success(it) }
@@ -107,16 +112,38 @@ internal fun PlaybackCard(
                 }
             }
 
-            val dates = List(7) { today.minusDays(it.toLong()) }
-            val total = dates.sumOf { snapshot.dailyMillis[it] ?: 0L }
+            val hasMonthView = store.historyPeriod == UsagePeriod.MONTH
+            val period = if (hasMonthView) selectedPeriod else UsagePeriod.WEEK
+            if (hasMonthView) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in UsagePeriod.entries) {
+                        FilterChip(
+                            selected = period == option,
+                            onClick = { selectedPeriod = option },
+                            label = { Text("${option.days}일") }
+                        )
+                    }
+                }
+            }
+            val summary = remember(snapshot.dailyMillis, today, period) {
+                observedPlaybackPeriod(snapshot.dailyMillis, today, period)
+            }
             Text(
-                "최근 7일 · " + if (total > 0) formatUsageDuration(total) else "관측 기록 없음",
+                "최근 ${period.days}일 · " + (summary.totalMillis?.let(::formatUsageDuration) ?: "관측 기록 없음"),
                 style = MaterialTheme.typography.titleMedium
             )
-            for (date in dates) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (date == today) "오늘" else date.toString(), color = colors.muted)
-                    Text(snapshot.dailyMillis[date]?.let(::formatUsageDuration) ?: "관측 기록 없음")
+            if (period == UsagePeriod.MONTH) {
+                Text("관측 기록 ${summary.observedDays}/${period.days}일", color = colors.muted)
+                TextButton(onClick = { showMonthDays = !showMonthDays }) {
+                    Text(if (showMonthDays) "일별 기록 접기" else "일별 기록 보기")
+                }
+            }
+            if (period == UsagePeriod.WEEK || showMonthDays) {
+                for ((date, millis) in summary.dailyMillis.entries.reversed()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (date == today) "오늘" else date.toString(), color = colors.muted)
+                        Text(millis?.let(::formatUsageDuration) ?: "관측 기록 없음")
+                    }
                 }
             }
             if (snapshot.dailyMillis.isNotEmpty()) {

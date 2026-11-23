@@ -86,11 +86,18 @@ internal fun UsageTrendInsightCard(
     onAction: () -> Unit
 ) {
     val appName = requireNotNull(service.app).displayName
+    val playback = service == CatalogService.SPOTIFY
+    val metric = if (playback) "$appName 재생 시간" else "$appName 앱 전면 사용 시간"
+    val guidance = if (playback) {
+        "이 기기의 재생 감지 기록이에요. 오늘과 재생 기록이 없는 날은 비교에서 제외해요."
+    } else {
+        "이 기기의 앱 전면 사용 시간 기준이에요. 웹이나 다른 기기에서 쓴 시간은 포함하지 않아요."
+    }
     ReviewInsightCard(
         title = "${service.displayName} 구독을 점검해 보세요",
-        evidence = "최근 3주 동안 같은 요일 ${decline.matchedDays}일의 $appName 앱 전면 사용 시간이 " +
+        evidence = "최근 3주 동안 같은 요일 ${decline.matchedDays}일에 관측한 ${metric}이 " +
             decline.weeklyMillis.joinToString(" → ", transform = ::formatUsageDuration) + "로 줄었어요.",
-        guidance = "이 기기의 앱 전면 사용 시간 기준이에요. 웹이나 다른 기기에서 쓴 시간은 포함하지 않아요.",
+        guidance = guidance,
         actionLabel = actionLabel,
         onAction = onAction
     )

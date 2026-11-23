@@ -94,31 +94,46 @@ class PlaybackStoreTest {
     }
 
     @Test
-    fun restoresSavedTotalsAndExpiresDaysOutsideTheSevenDayWindow() = runBlocking {
+    fun restoresSpotifyTotalsAndExpiresDaysOutsideTheThirtyDayWindow() = runBlocking {
         val firstJob = Job()
         val reopenedJob = Job()
         try {
             val store = open(firstJob)
-            val oldest = today.minusDays(7)
+            val oldest = today.minusDays(30)
             store.setEnabled(true)
             val revision = store.snapshot.first().settings.revision
             store.record(revision, mapOf(oldest to 15_000L), oldest)
-            store.record(revision, mapOf(today.minusDays(6) to 20_000L, today to 25_000L), today)
+            store.record(revision, mapOf(today.minusDays(29) to 20_000L, today to 25_000L), today)
             firstJob.cancelAndJoin()
 
             val loaded = open(reopenedJob).snapshot.first()
             assertTrue(loaded.settings.enabled)
-            assertEquals(mapOf(today.minusDays(6) to 20_000L, today to 25_000L), loaded.dailyMillis)
+            assertEquals(mapOf(today.minusDays(29) to 20_000L, today to 25_000L), loaded.dailyMillis)
         } finally {
             firstJob.cancelAndJoin()
             reopenedJob.cancelAndJoin()
         }
     }
 
-    private fun open(job: Job) = PlaybackStore(
+    @Test
+    fun millieStillKeepsSevenDaysOfPlayback() = runBlocking {
+        val job = Job()
+        try {
+            val millie = open(job, CatalogService.MILLIE)
+            millie.setEnabled(true)
+            val revision = millie.snapshot.first().settings.revision
+            millie.record(revision, mapOf(today.minusDays(7) to 15_000L), today.minusDays(7))
+            millie.record(revision, mapOf(today.minusDays(6) to 20_000L, today to 25_000L), today)
+            assertEquals(mapOf(today.minusDays(6) to 20_000L, today to 25_000L), millie.snapshot.first().dailyMillis)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    private fun open(job: Job, service: CatalogService = CatalogService.SPOTIFY) = PlaybackStore(
         PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
             folder.root.resolve("spotify_playback.preferences_pb")
         },
-        CatalogService.SPOTIFY
+        service
     )
 }

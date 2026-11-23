@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
     private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
+    private val spotifyPlaybackStore by lazy { PlaybackStore(applicationContext, CatalogService.SPOTIFY) }
     private val myBoxStore by lazy { MyBoxStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
@@ -148,6 +149,26 @@ class MainActivity : ComponentActivity() {
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
+                val hasSpotifySubscription = (subscriptions as? SavedSubscriptions.Loaded)?.records?.any {
+                    it.playbackObservationService() == CatalogService.SPOTIFY
+                } == true
+                val observesSpotify = page == DashboardPage.HOME && hasSpotifySubscription && notificationAccessGranted
+                val spotifyPlayback by produceState<PlaybackSnapshot?>(null, observesSpotify) {
+                    value = null
+                    if (observesSpotify) {
+                        try {
+                            spotifyPlaybackStore.snapshot.collect { value = it }
+                        } catch (_: IOException) {
+                            value = null
+                        }
+                    }
+                }
+                val spotifyStatus by remember { PlaybackMonitor.statusFor(CatalogService.SPOTIFY) }.collectAsState()
+                val spotifyDecline = remember(observesSpotify, spotifyPlayback, spotifyStatus, today) {
+                    if (observesSpotify && (spotifyStatus == PlaybackStatus.READY || spotifyStatus == PlaybackStatus.PLAYING)) {
+                        spotifyPlayback?.let { spotifyPlaybackDecline(it, today) }
+                    } else null
+                }
                 val usageSummaries = remember(usageHistory, today, zone) {
                     CatalogService.entries.filter { it.hasWeeklyUsage }.mapNotNull { service ->
                         val history = service.app?.packageName?.let(usageHistory::get) ?: return@mapNotNull null
@@ -207,7 +228,8 @@ class MainActivity : ComponentActivity() {
                                 state = subscriptions,
                                 today = today,
                                 coupangDecline = decline,
-                                usageDeclines = usageDeclines,
+                                usageDeclines = if (spotifyDecline == null) usageDeclines
+                                else usageDeclines + (CatalogService.SPOTIFY to spotifyDecline),
                                 onOpenUsageDetail = { openDetail(it, DashboardPage.HOME) },
                                 onReceiptGuide = ::openCoupangReceiptGuide,
                                 onAdd = {
@@ -252,7 +274,10 @@ class MainActivity : ComponentActivity() {
                                         historyByPackage = usageHistory,
                                         usageHistoryError = usageHistoryError,
                                         playbackCard = { service ->
-                                            val playbackStore = remember(service) { PlaybackStore(applicationContext, service) }
+                                            val playbackStore = remember(service) {
+                                                if (service == CatalogService.SPOTIFY) spotifyPlaybackStore
+                                                else PlaybackStore(applicationContext, service)
+                                            }
                                             PlaybackCard(playbackStore, notificationAccessGranted, today, ::openNotificationAccessFromDetail)
                                         },
                                         naverRewardCard = {
