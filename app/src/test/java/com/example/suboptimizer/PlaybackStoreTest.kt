@@ -1,6 +1,10 @@
 package com.example.suboptimizer
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class SpotifyPlaybackStoreTest {
+class PlaybackStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -54,6 +58,42 @@ class SpotifyPlaybackStoreTest {
     }
 
     @Test
+    fun millieOptInAndClearLeaveLegacySpotifyPreferencesIntact() = runBlocking {
+        val job = Job()
+        try {
+            val data = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
+                folder.root.resolve("spotify_playback.preferences_pb")
+            }
+            data.edit {
+                it[booleanPreferencesKey("enabled")] = true
+                it[longPreferencesKey("revision")] = 8L
+                it[stringSetPreferencesKey("daily_millis")] = setOf("$today|12000")
+            }
+            val spotify = PlaybackStore(data, CatalogService.SPOTIFY)
+            val millie = PlaybackStore(data, CatalogService.MILLIE)
+            assertTrue(spotify.snapshot.first().settings.enabled)
+            assertFalse(millie.snapshot.first().settings.enabled)
+            assertTrue(millie.snapshot.first().dailyMillis.isEmpty())
+
+            millie.setEnabled(true)
+            val revision = millie.snapshot.first().settings.revision
+            millie.record(revision, mapOf(today to 32_000L), today)
+            assertEquals(mapOf(today to 32_000L), millie.snapshot.first().dailyMillis)
+            millie.clearHistory()
+            millie.setEnabled(false)
+            millie.record(revision, mapOf(today to 1_000L), today)
+
+            assertTrue(millie.snapshot.first().dailyMillis.isEmpty())
+            val legacy = spotify.snapshot.first()
+            assertTrue(legacy.settings.enabled)
+            assertEquals(8L, legacy.settings.revision)
+            assertEquals(mapOf(today to 12_000L), legacy.dailyMillis)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun restoresSavedTotalsAndExpiresDaysOutsideTheSevenDayWindow() = runBlocking {
         val firstJob = Job()
         val reopenedJob = Job()
@@ -75,9 +115,10 @@ class SpotifyPlaybackStoreTest {
         }
     }
 
-    private fun open(job: Job) = SpotifyPlaybackStore(
+    private fun open(job: Job) = PlaybackStore(
         PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
             folder.root.resolve("spotify_playback.preferences_pb")
-        }
+        },
+        CatalogService.SPOTIFY
     )
 }

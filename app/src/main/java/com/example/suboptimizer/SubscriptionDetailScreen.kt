@@ -24,7 +24,7 @@ internal fun SubscriptionDetailScreen(
     usageSummaries: Map<CatalogService, WeeklyUsageSummary> = emptyMap(),
     historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
     usageHistoryError: Boolean = false,
-    spotifyPlaybackCard: (@Composable () -> Unit)? = null,
+    playbackCard: (@Composable (CatalogService) -> Unit)? = null,
     naverRewardCard: (@Composable () -> Unit)? = null,
     myBoxStorageCard: (@Composable () -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
@@ -102,8 +102,9 @@ internal fun SubscriptionDetailScreen(
                     }
                     val isWow = service == CatalogService.COUPANG_WOW
                     val weeklyService = subscription.weeklyUsageService()
-                    if (weeklyService == CatalogService.SPOTIFY && spotifyPlaybackCard != null) {
-                        item { spotifyPlaybackCard() }
+                    val playbackService = subscription.playbackObservationService()
+                    if (playbackService != null && playbackCard != null) {
+                        item(key = "playback-${playbackService.id}") { playbackCard(playbackService) }
                     }
                     if (service == CatalogService.NAVER_PLUS && naverRewardCard != null) {
                         item { naverRewardCard() }

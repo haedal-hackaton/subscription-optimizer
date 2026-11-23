@@ -8,14 +8,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SpotifyPlaybackCounterTest {
+class PlaybackCounterTest {
     private val midnight = Instant.parse("2026-11-22T15:00:00Z")
     private val seoul = ZoneId.of("Asia/Seoul")
     private val today = LocalDate.of(2026, 11, 23)
 
     @Test
     fun keepsOneTotalAcrossPlayingSamplesAndStopsAtThePauseEvent() {
-        val counter = SpotifyPlaybackCounter()
+        val counter = PlaybackCounter()
         assertTrue(counter.observe(point(0), playing = true).isEmpty())
         assertEquals(mapOf(today to 20_000L), counter.observe(point(20), playing = true))
         assertEquals(
@@ -28,7 +28,7 @@ class SpotifyPlaybackCounterTest {
 
     @Test
     fun splitsOneIntervalAtTheDeviceLocalMidnight() {
-        val counter = SpotifyPlaybackCounter()
+        val counter = PlaybackCounter()
         counter.observe(point(-10, elapsedSeconds = 100), playing = true)
         assertEquals(
             mapOf(today.minusDays(1) to 10_000L, today to 10_000L),
@@ -38,7 +38,7 @@ class SpotifyPlaybackCounterTest {
 
     @Test
     fun dropsUnobservedGapsClockChangesAndZoneChanges() {
-        val counter = SpotifyPlaybackCounter()
+        val counter = PlaybackCounter()
         counter.observe(point(0), playing = true)
         counter.reset()
         assertTrue(counter.observe(point(20), playing = true).isEmpty())
@@ -52,5 +52,5 @@ class SpotifyPlaybackCounterTest {
     }
 
     private fun point(seconds: Long, elapsedSeconds: Long = seconds, zone: ZoneId = seoul) =
-        SpotifyPlaybackPoint(midnight.plusSeconds(seconds), elapsedSeconds * 1_000L, zone)
+        PlaybackPoint(midnight.plusSeconds(seconds), elapsedSeconds * 1_000L, zone)
 }

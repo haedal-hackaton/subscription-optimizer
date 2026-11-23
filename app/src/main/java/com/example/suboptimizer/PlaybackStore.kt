@@ -10,30 +10,37 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private val Context.spotifyPlaybackDataStore by preferencesDataStore(name = "spotify_playback")
+// Keep the existing backing file and Spotify keys for previously stored histories.
+private val Context.playbackDataStore by preferencesDataStore(name = "spotify_playback")
 
-internal data class SpotifyPlaybackSettings(val enabled: Boolean, val revision: Long)
+internal data class PlaybackSettings(val enabled: Boolean, val revision: Long)
 
-internal data class SpotifyPlaybackSnapshot(
-    val settings: SpotifyPlaybackSettings,
+internal data class PlaybackSnapshot(
+    val settings: PlaybackSettings,
     val dailyMillis: Map<LocalDate, Long>
 )
 
-internal class SpotifyPlaybackStore(private val dataStore: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.applicationContext.spotifyPlaybackDataStore)
+internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val service: CatalogService) {
+    constructor(context: Context, service: CatalogService) : this(context.applicationContext.playbackDataStore, service)
 
-    private val enabledKey = booleanPreferencesKey("enabled")
-    private val revisionKey = longPreferencesKey("revision")
-    private val dailyKey = stringSetPreferencesKey("daily_millis")
+    init {
+        require(service.supportsPlaybackObservation)
+    }
 
-    val snapshot: Flow<SpotifyPlaybackSnapshot> = dataStore.data.map { preferences ->
-        SpotifyPlaybackSnapshot(
-            SpotifyPlaybackSettings(preferences[enabledKey] == true, preferences[revisionKey] ?: 0L),
+    private val keyPrefix = if (service == CatalogService.SPOTIFY) "" else "${service.id}_"
+    private val enabledKey = booleanPreferencesKey("${keyPrefix}enabled")
+    private val revisionKey = longPreferencesKey("${keyPrefix}revision")
+    private val dailyKey = stringSetPreferencesKey("${keyPrefix}daily_millis")
+
+    val snapshot: Flow<PlaybackSnapshot> = dataStore.data.map { preferences ->
+        PlaybackSnapshot(
+            PlaybackSettings(preferences[enabledKey] == true, preferences[revisionKey] ?: 0L),
             decode(preferences)
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun setEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->

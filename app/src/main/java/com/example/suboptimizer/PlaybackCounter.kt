@@ -5,17 +5,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
-internal data class SpotifyPlaybackPoint(val time: Instant, val elapsedMillis: Long, val zone: ZoneId)
+internal data class PlaybackPoint(val time: Instant, val elapsedMillis: Long, val zone: ZoneId)
 
-internal class SpotifyPlaybackCounter {
-    private var lastPlaying: SpotifyPlaybackPoint? = null
+internal class PlaybackCounter {
+    private var lastPlaying: PlaybackPoint? = null
 
     fun reset() {
         lastPlaying = null
     }
 
     fun observe(
-        point: SpotifyPlaybackPoint,
+        point: PlaybackPoint,
         playing: Boolean,
         stateUpdatedAtMillis: Long = 0L
     ): Map<LocalDate, Long> {

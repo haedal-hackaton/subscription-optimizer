@@ -50,7 +50,6 @@ class MainActivity : ComponentActivity() {
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
     private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
     private val myBoxStore by lazy { MyBoxStore(applicationContext) }
-    private val spotifyPlaybackStore by lazy { SpotifyPlaybackStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
     private var usageHistory by mutableStateOf<Map<String, List<ObservedUsageDay>>>(emptyMap())
@@ -252,10 +251,9 @@ class MainActivity : ComponentActivity() {
                                         usageSummaries = usageSummaries,
                                         historyByPackage = usageHistory,
                                         usageHistoryError = usageHistoryError,
-                                        spotifyPlaybackCard = {
-                                            SpotifyPlaybackCard(spotifyPlaybackStore, notificationAccessGranted, today) {
-                                                openNotificationAccessFromDetail()
-                                            }
+                                        playbackCard = { service ->
+                                            val playbackStore = remember(service) { PlaybackStore(applicationContext, service) }
+                                            PlaybackCard(playbackStore, notificationAccessGranted, today, ::openNotificationAccessFromDetail)
                                         },
                                         naverRewardCard = {
                                             NaverRewardCard(naverRewardStore, notificationAccessGranted, today, zone) {

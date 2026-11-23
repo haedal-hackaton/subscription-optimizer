@@ -1,11 +1,26 @@
 package com.example.suboptimizer
 
+import java.time.LocalDate
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServiceCatalogTest {
+    @Test
+    fun onlyEnablesMediaObservationForTheCorrectLinkedApp() {
+        val millie = Subscription(
+            "밀리의서재", 9900, BillingCycle.MONTHLY, LocalDate.of(2026, 12, 1),
+            appPackageName = "kr.co.millie.millieshelf", catalogServiceId = CatalogService.MILLIE.id
+        )
+        assertEquals(CatalogService.MILLIE, millie.playbackObservationService())
+        assertNull(millie.copy(appPackageName = null).playbackObservationService())
+        assertNull(millie.copy(appPackageName = "com.spotify.music").playbackObservationService())
+        assertNull(millie.copy(catalogServiceId = CatalogService.NETFLIX.id,
+            appPackageName = "com.netflix.mediaclient").playbackObservationService())
+    }
+
     @Test
     fun pickerOffersMillieAndMyBoxButPreservesLegacyMicrosoftId() {
         val choices = servicePickerRows.flatten().map { it.id }

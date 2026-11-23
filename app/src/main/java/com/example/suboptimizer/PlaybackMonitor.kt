@@ -27,13 +27,18 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal enum class SpotifyPlaybackStatus { WAITING, READY, PLAYING, UNAVAILABLE }
+internal enum class PlaybackStatus { WAITING, READY, PLAYING, UNAVAILABLE }
 
-internal class SpotifyPlaybackMonitor(private val context: Context, private val scope: CoroutineScope) {
-    private val store = SpotifyPlaybackStore(context)
+internal class PlaybackMonitor(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val service: CatalogService
+) {
+    private val store = PlaybackStore(context, service)
     private val subscriptions = SubscriptionStore(context.applicationContext)
     private val component = ComponentName(context, CoupangNotificationListener::class.java)
-    private val spotifyPackage = requireNotNull(CatalogService.SPOTIFY.app).packageName
+    private val packageName = requireNotNull(service.app).packageName
+    private val status = statuses.getValue(service)
     private var job: Job? = null
 
     fun start() {
@@ -41,19 +46,19 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
         job = scope.launch {
             val settings = store.snapshot.map { it.settings }.distinctUntilChanged()
             val linked = subscriptions.subscriptions.map { records ->
-                records.any { it.weeklyUsageService() == CatalogService.SPOTIFY }
+                records.any { it.playbackObservationService() == service }
             }.distinctUntilChanged()
             combine(settings, linked) { config, hasLink -> config.takeIf { it.enabled && hasLink } }
                 .distinctUntilChanged()
                 .retryWhen { failure, _ ->
                     if (failure !is IOException) return@retryWhen false
-                    status.value = SpotifyPlaybackStatus.UNAVAILABLE
+                    status.value = PlaybackStatus.UNAVAILABLE
                     delay(5_000L)
                     true
                 }
                 .collectLatest { config ->
                     if (config == null) {
-                        status.value = SpotifyPlaybackStatus.WAITING
+                        status.value = PlaybackStatus.WAITING
                     } else {
                         observeWhileEnabled(config.revision)
                     }
@@ -64,7 +69,7 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
     fun stop() {
         job?.cancel()
         job = null
-        status.value = SpotifyPlaybackStatus.WAITING
+        status.value = PlaybackStatus.WAITING
     }
 
     private suspend fun observeWhileEnabled(revision: Long) {
@@ -76,7 +81,7 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
             } catch (_: IOException) {
                 // Start a new observation after recovering from a failed write.
             }
-            status.value = SpotifyPlaybackStatus.UNAVAILABLE
+            status.value = PlaybackStatus.UNAVAILABLE
             delay(5_000L)
         }
     }
@@ -91,12 +96,12 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
             override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) { updates.trySend(Unit) }
             override fun onSessionDestroyed() { updates.trySend(Unit) }
         }
-        val counter = SpotifyPlaybackCounter()
+        val counter = PlaybackCounter()
         var controller: MediaController? = null
         manager.addOnActiveSessionsChangedListener(sessionsChanged, component, handler)
         try {
             while (currentCoroutineContext().isActive) {
-                val active = manager.getActiveSessions(component).firstOrNull { it.packageName == spotifyPackage }
+                val active = manager.getActiveSessions(component).firstOrNull { it.packageName == packageName }
                 if (active?.sessionToken != controller?.sessionToken) {
                     controller?.unregisterCallback(controllerChanged)
                     controller = active
@@ -110,11 +115,11 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
                 if (playback == null) {
                     counter.reset()
                 } else {
-                    val point = SpotifyPlaybackPoint(Instant.now(), SystemClock.elapsedRealtime(), ZoneId.systemDefault())
+                    val point = PlaybackPoint(Instant.now(), SystemClock.elapsedRealtime(), ZoneId.systemDefault())
                     val daily = counter.observe(point, playing, playback.lastPositionUpdateTime)
                     store.record(revision, daily, point.time.atZone(point.zone).toLocalDate())
                 }
-                status.value = if (playing) SpotifyPlaybackStatus.PLAYING else SpotifyPlaybackStatus.READY
+                status.value = if (playing) PlaybackStatus.PLAYING else PlaybackStatus.READY
 
                 if (playing) {
                     // Persist long sessions in short intervals so a process stop cannot inflate the total.
@@ -131,7 +136,8 @@ internal class SpotifyPlaybackMonitor(private val context: Context, private val 
     }
 
     companion object {
-        private val status = MutableStateFlow(SpotifyPlaybackStatus.WAITING)
-        val playbackStatus = status.asStateFlow()
+        private val statuses = CatalogService.playbackServices.associateWith { MutableStateFlow(PlaybackStatus.WAITING) }
+
+        fun statusFor(service: CatalogService) = statuses.getValue(service).asStateFlow()
     }
 }

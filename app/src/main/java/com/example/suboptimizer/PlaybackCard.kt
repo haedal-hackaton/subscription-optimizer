@@ -24,19 +24,21 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SpotifyPlaybackCard(
-    store: SpotifyPlaybackStore,
+internal fun PlaybackCard(
+    store: PlaybackStore,
     accessGranted: Boolean,
     today: LocalDate,
     onOpenAccess: () -> Unit
 ) {
     val colors = dashboardColors()
     val scope = rememberCoroutineScope()
-    val status by SpotifyPlaybackMonitor.playbackStatus.collectAsState()
+    val service = store.service
+    val name = service.displayName
+    val status by remember(service) { PlaybackMonitor.statusFor(service) }.collectAsState()
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    val result by produceState<Result<SpotifyPlaybackSnapshot>?>(null, store) {
+    val result by produceState<Result<PlaybackSnapshot>?>(null, store) {
         try {
             store.snapshot.collect { value = Result.success(it) }
         } catch (error: IOException) {
@@ -60,13 +62,20 @@ internal fun SpotifyPlaybackCard(
     }
 
     DashboardCard {
-        Text("Spotify 재생 시간", style = MaterialTheme.typography.titleLarge)
+        Text("$name 재생 시간", style = MaterialTheme.typography.titleLarge)
         Text(
             "재생 감지를 켠 뒤 이 기기에서 관측된 재생 시간이에요. 화면을 끄고 들은 시간도 감지할 수 있어요. " +
                 "감지가 중단된 구간은 빠질 수 있어요. 날짜별 시간만 이 기기에 저장해요.",
             color = colors.muted,
             style = MaterialTheme.typography.bodySmall
         )
+        if (service == CatalogService.MILLIE) {
+            Text(
+                "오디오북과 TTS 등 밀리의서재가 Android에 알린 재생이 함께 집계될 수 있어요.",
+                color = colors.muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         val snapshot = result?.getOrNull()
         if (snapshot == null) {
             Text(
@@ -86,14 +95,14 @@ internal fun SpotifyPlaybackCard(
                 Text(
                     when {
                         !accessGranted -> "기기 설정에서 SubOptimizer에 알림 접근을 허용해 주세요."
-                        status == SpotifyPlaybackStatus.PLAYING -> "이 기기의 Spotify 재생을 감지하고 있어요."
-                        status == SpotifyPlaybackStatus.READY -> "Spotify 재생을 기다리고 있어요."
-                        status == SpotifyPlaybackStatus.UNAVAILABLE -> "현재 재생 상태를 읽거나 저장할 수 없어요."
+                        status == PlaybackStatus.PLAYING -> "이 기기에서 $name 재생을 감지하고 있어요."
+                        status == PlaybackStatus.READY -> "$name 재생을 기다리고 있어요."
+                        status == PlaybackStatus.UNAVAILABLE -> "현재 재생 상태를 읽거나 저장할 수 없어요."
                         else -> "재생 감지 연결을 기다리고 있어요."
                     },
                     color = colors.muted
                 )
-                if (!accessGranted || status == SpotifyPlaybackStatus.WAITING) {
+                if (!accessGranted || status == PlaybackStatus.WAITING) {
                     OutlinedButton(onClick = onOpenAccess) { Text("알림 접근 설정") }
                 }
             }
@@ -120,8 +129,8 @@ internal fun SpotifyPlaybackCard(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Spotify 재생 기록 지우기") },
-            text = { Text("이 기기에 저장된 Spotify 재생 시간을 지울까요?") },
+            title = { Text("$name 재생 기록 지우기") },
+            text = { Text("이 기기에 저장된 $name 재생 시간을 지울까요?") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false

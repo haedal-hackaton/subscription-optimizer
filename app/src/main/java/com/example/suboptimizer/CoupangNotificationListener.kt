@@ -22,7 +22,9 @@ import java.io.IOException
 class CoupangNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { CoupangOrderStore(applicationContext) }
-    private val spotifyPlayback by lazy { SpotifyPlaybackMonitor(this, scope) }
+    private val playbackMonitors by lazy {
+        CatalogService.playbackServices.map { PlaybackMonitor(this, scope, it) }
+    }
     private val naverRewards by lazy { NaverRewardStore(applicationContext) }
     private val subscriptions by lazy { SubscriptionStore(applicationContext) }
     private var generation = 0
@@ -33,7 +35,7 @@ class CoupangNotificationListener : NotificationListenerService() {
         listenerConnection.value = true
         naverConnectedAt = System.currentTimeMillis()
         initializeObservation()
-        spotifyPlayback.start()
+        playbackMonitors.forEach(PlaybackMonitor::start)
     }
 
     private fun initializeObservation() {
@@ -56,7 +58,7 @@ class CoupangNotificationListener : NotificationListenerService() {
         listenerConnection.value = false
         naverConnectedAt = null
         connection.value = false
-        spotifyPlayback.stop()
+        playbackMonitors.forEach(PlaybackMonitor::stop)
         scope.launch {
             try {
                 store.listenerChanged(null)
@@ -125,7 +127,7 @@ class CoupangNotificationListener : NotificationListenerService() {
         listenerConnection.value = false
         naverConnectedAt = null
         connection.value = false
-        spotifyPlayback.stop()
+        playbackMonitors.forEach(PlaybackMonitor::stop)
         scope.cancel()
         super.onDestroy()
     }
