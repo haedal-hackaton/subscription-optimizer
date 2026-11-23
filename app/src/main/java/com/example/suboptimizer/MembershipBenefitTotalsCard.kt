@@ -2,6 +2,8 @@ package com.example.suboptimizer
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -143,24 +145,34 @@ internal fun MembershipBenefitTotalsCard(
         var start by remember { mutableStateOf(current?.start?.toString().orEmpty()) }
         var end by remember { mutableStateOf(current?.end?.toString().orEmpty()) }
         var amount by remember { mutableStateOf(current?.amount?.toString().orEmpty()) }
-        var coupangLaunchFailed by remember { mutableStateOf(false) }
+        var launchFailed by remember { mutableStateOf(false) }
+        val appName = if (isNaver) "네이버" else "쿠팡"
         AlertDialog(
             onDismissRequest = { if (!writing) showEditor = false },
             title = { Text(if (current == null) "기간 합계 입력" else "기간 합계 수정") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (service == CatalogService.COUPANG_WOW) {
-                        OutlinedButton(enabled = !writing, onClick = {
-                            coupangLaunchFailed = !openCoupangApp(context)
-                        }) { Text("쿠팡 앱 열기") }
-                        Text(
-                            "마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요.",
-                            color = colors.muted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        if (coupangLaunchFailed) {
-                            Text("쿠팡 앱을 열 수 없어요. 쿠팡 앱 설치 상태를 확인해 주세요.", color = colors.urgent)
+                    OutlinedButton(
+                        enabled = !writing,
+                        onClick = {
+                            val intent = if (isNaver) naverRewardDetailsIntent()
+                            else context.packageManager.getLaunchIntentForPackage(COUPANG_SHOPPING_PACKAGE)
+                            launchFailed = !openMembershipApp(context, intent)
                         }
+                    ) {
+                        Text(if (isNaver) "네이버 앱에서 적립 내역 보기" else "쿠팡 앱 열기")
+                    }
+                    Text(
+                        if (isNaver) {
+                            "쇼핑 적립 상세 내역에서 해당 기간의 확정 멤버십 추가 적립액을 확인해 주세요."
+                        } else {
+                            "마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요."
+                        },
+                        color = colors.muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (launchFailed) {
+                        Text("${appName} 앱을 열 수 없어요. ${appName} 앱 설치 상태를 확인해 주세요.", color = colors.urgent)
                     }
                     Text("공식 내역에서 확인한 이용 기간의 시작일과 마지막 날을 입력해 주세요.")
                     OutlinedTextField(
@@ -206,10 +218,23 @@ internal fun MembershipBenefitTotalsCard(
     }
 }
 
-private fun openCoupangApp(context: Context): Boolean {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(COUPANG_SHOPPING_PACKAGE) ?: return false
+private fun naverRewardDetailsIntent(): Intent {
+    val uri = Uri.Builder()
+        .scheme("naversearchapp")
+        .authority("inappbrowser")
+        .appendQueryParameter("url", "https://new-m.pay.naver.com/navermembership/shoppingbenefit/basic")
+        .appendQueryParameter("target", "new")
+        .appendQueryParameter("version", "6")
+        .build()
+    return Intent(Intent.ACTION_VIEW, uri)
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+        .setPackage(NAVER_APP_PACKAGE)
+}
+
+private fun openMembershipApp(context: Context, intent: Intent?): Boolean {
+    if (intent == null) return false
     return try {
-        context.startActivity(launchIntent)
+        context.startActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
         false

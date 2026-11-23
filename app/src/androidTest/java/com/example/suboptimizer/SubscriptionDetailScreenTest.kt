@@ -124,6 +124,7 @@ class SubscriptionDetailScreenTest {
 
         compose.onNodeWithText("쿠팡 앱 열기").assertIsDisplayed()
         compose.onNodeWithText("마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요.").assertIsDisplayed()
+        compose.onNodeWithText("네이버 앱에서 적립 내역 보기").assertDoesNotExist()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -156,6 +157,7 @@ class SubscriptionDetailScreenTest {
             compose.onNodeWithText(difference).assertIsDisplayed()
             compose.onNode(hasScrollAction()).performScrollToNode(hasText("기간 합계 입력"))
             compose.onNodeWithText("기간 합계 입력").performClick()
+            compose.onNodeWithText("네이버 앱에서 적립 내역 보기").assertIsDisplayed()
             compose.onNodeWithText("쿠팡 앱 열기").assertDoesNotExist()
         } finally {
             runBlocking { job.cancelAndJoin() }

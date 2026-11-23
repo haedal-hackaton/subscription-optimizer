@@ -2,7 +2,8 @@ package com.example.suboptimizer
 
 import java.security.MessageDigest
 
-internal val NAVER_REWARD_PACKAGES = setOf("com.nhn.android.search", "com.naverfin.payapp")
+internal const val NAVER_APP_PACKAGE = "com.nhn.android.search"
+internal val NAVER_REWARD_PACKAGES = setOf(NAVER_APP_PACKAGE, "com.naverfin.payapp")
 
 internal data class NaverRewardNotice(val points: Long, val referenceKey: String?)
 
