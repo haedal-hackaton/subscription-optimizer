@@ -3,11 +3,13 @@ package com.example.suboptimizer
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,15 +26,22 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun MyBoxStorageCard(store: MyBoxStore, today: LocalDate, refreshOnOpen: Boolean = true) {
+internal fun MyBoxStorageCard(
+    store: MyBoxStore,
+    today: LocalDate,
+    refreshOnOpen: Boolean = true,
+    subscription: Subscription? = null
+) {
     val colors = dashboardColors()
     val scope = rememberCoroutineScope()
     val reading by produceState<Result<MyBoxStorage>?>(null, store) {
@@ -95,10 +104,21 @@ internal fun MyBoxStorageCard(store: MyBoxStore, today: LocalDate, refreshOnOpen
                 OutlinedButton(enabled = !busy, onClick = { update { store.refresh() } }) { Text("용량 새로고침") }
                 val recent = remember(storage.officialHistory, today) { recentMyBoxHistory(storage.officialHistory, today) }
                 MyBoxHistorySection(recent)
+                if (subscription != null) {
+                    val zone = ZoneId.systemDefault()
+                    val observation = remember(storage, today, zone) { myBoxCapacityObservation(storage, today, zone) }
+                    MyBoxPlanSection(subscription, observation, busy, error != null && dialog == MyBoxDialog.NONE)
+                }
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.CONNECT) }) { Text("토큰 변경") }
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.DISCONNECT) }) { Text("연결 해제") }
             }
-            else -> OutlinedButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.CONNECT) }) { Text("MYBOX 연결") }
+            else -> {
+                OutlinedButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.CONNECT) }) { Text("MYBOX 연결") }
+                if (subscription != null) {
+                    Text("더 저렴한 요금제", style = MaterialTheme.typography.titleMedium)
+                    Text("MYBOX를 연결하면 공식 용량 조회로 더 작은 이용권을 비교할 수 있어요.", color = colors.muted)
+                }
+            }
         }
         if (storage != null) {
             storage.manual?.let { MyBoxReadingText("직접 입력한 기록", it) }
@@ -137,6 +157,65 @@ internal fun MyBoxStorageCard(store: MyBoxStore, today: LocalDate, refreshOnOpen
 }
 
 private enum class MyBoxDialog { NONE, CONNECT, MANUAL, DISCONNECT }
+
+@Composable
+private fun MyBoxPlanSection(
+    subscription: Subscription,
+    observation: MyBoxCapacityObservation?,
+    busy: Boolean,
+    refreshFailed: Boolean
+) {
+    val colors = dashboardColors()
+    var kind by rememberSaveable(subscription.id) { mutableStateOf<MyBoxPlanKind?>(null) }
+    val links = LocalUriHandler.current
+    val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
+    var linkFailed by rememberSaveable(kind) { mutableStateOf(false) }
+
+    Text("더 저렴한 요금제", style = MaterialTheme.typography.titleMedium)
+    when {
+        busy -> Text("작업이 끝나면 요금제를 비교할 수 있어요.", color = colors.muted)
+        refreshFailed -> Text("용량 새로고침에 성공하면 요금제를 비교할 수 있어요.", color = colors.muted)
+        observation == null -> Text("최근 7일 안에 공식 용량 조회가 필요해요. 용량 새로고침을 눌러 주세요.", color = colors.muted)
+        else -> {
+            Text("연결한 MYBOX 계정의 이용권 종류를 골라 주세요.", color = colors.muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in MyBoxPlanKind.entries) {
+                    FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
+                }
+            }
+            val selected = kind ?: return
+            Text(
+                "최근 30일 중 조회한 ${observation.observedDays}일 · 최대 ${formatMyBoxGb(observation.peakUsedBytes)}GB 사용",
+                color = colors.muted
+            )
+            Text("조회된 사용량이 후보 용량의 80% 이하일 때만 비교해요.", color = colors.muted)
+            if (selected == MyBoxPlanKind.MEMBERSHIP) {
+                Text("등록한 결제액이 MYBOX 추가요금만일 때 비교해 주세요. 80GB 혜택은 대상 멤버십을 유지해야 해요.", color = colors.muted)
+            } else {
+                Text("MYBOX 웹 이용권 기준이에요. 앱 결제 가격은 다를 수 있어요.", color = colors.muted)
+            }
+            val comparison = recommendMyBoxPlan(observation, selected, subscription.amountWon, subscription.billingCycle)
+            when {
+                comparison != null -> {
+                    val cycle = if (subscription.billingCycle == BillingCycle.MONTHLY) "월" else "연"
+                    Text("${comparison.capacityLabel} 이용권 · 예상 $cycle ${money.format(comparison.savingsWon)}원 절감")
+                    Text(
+                        "등록 $cycle ${money.format(subscription.amountWon)}원 → 후보 $cycle ${money.format(comparison.priceWon)}원",
+                        color = colors.muted
+                    )
+                    Text("변경 전 공식 안내에서 가입 조건과 파일 이용 제한을 확인해 주세요.", color = colors.muted)
+                }
+                selected == MyBoxPlanKind.MEMBERSHIP && subscription.billingCycle == BillingCycle.YEARLY ->
+                    Text("네이버플러스 MYBOX 추가요금은 월 결제만 비교할 수 있어요.", color = colors.muted)
+                else -> Text("현재 조회 기록과 등록 금액으로 비교할 수 있는 더 작은 저렴한 이용권이 없어요.", color = colors.muted)
+            }
+            TextButton(onClick = { linkFailed = runCatching { links.openUri(selected.officialUrl) }.isFailure }) {
+                Text("공식 요금 안내 ›")
+            }
+            if (linkFailed) Text("브라우저에서 MYBOX 공식 요금 안내를 열어 주세요.", color = colors.urgent)
+        }
+    }
+}
 
 @Composable
 private fun MyBoxHistorySection(recent: Map<LocalDate, MyBoxReading>) {

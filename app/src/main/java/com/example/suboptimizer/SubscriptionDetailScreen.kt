@@ -26,7 +26,7 @@ internal fun SubscriptionDetailScreen(
     usageHistoryError: Boolean = false,
     playbackCard: (@Composable (CatalogService) -> Unit)? = null,
     naverRewardCard: (@Composable () -> Unit)? = null,
-    myBoxStorageCard: (@Composable () -> Unit)? = null,
+    myBoxStorageCard: (@Composable (Subscription) -> Unit)? = null,
     onOpenCoupangSettings: () -> Unit = {},
     onBack: () -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -110,7 +110,7 @@ internal fun SubscriptionDetailScreen(
                         item { naverRewardCard() }
                     }
                     if (service == CatalogService.NAVER_MYBOX && myBoxStorageCard != null) {
-                        item { myBoxStorageCard() }
+                        item { myBoxStorageCard(subscription) }
                     }
                     val showUsage = (!isWow && service != CatalogService.NAVER_MYBOX) || !subscription.appPackageName.isNullOrBlank()
                     if (showUsage) {

@@ -2,7 +2,7 @@ package com.example.suboptimizer
 
 import java.math.RoundingMode
 
-private const val BYTES_PER_GB = 1_073_741_824L
+internal const val BYTES_PER_GB = 1_073_741_824L
 private val capacityInput = Regex("""[0-9]{1,10}(?:\.[0-9]{1,2})?""")
 private val personalToken = Regex("""mbx_pat_[A-Za-z0-9._~+/-]+={0,2}""")
 

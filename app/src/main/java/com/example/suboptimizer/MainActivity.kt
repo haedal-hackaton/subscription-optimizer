@@ -288,7 +288,9 @@ class MainActivity : ComponentActivity() {
                                                 openNotificationAccessFromDetail()
                                             }
                                         },
-                                        myBoxStorageCard = { MyBoxStorageCard(myBoxStore, today) },
+                                        myBoxStorageCard = { subscription ->
+                                            MyBoxStorageCard(myBoxStore, today, subscription = subscription)
+                                        },
                                         onOpenCoupangSettings = {
                                             detailSubscriptionId = null
                                             page = DashboardPage.SETTINGS
