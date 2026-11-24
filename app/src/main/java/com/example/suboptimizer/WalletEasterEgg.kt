@@ -19,9 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -82,6 +83,30 @@ private val walletRoute = listOf(
 private val travelTimes = listOf(810, 630, 480, 720, 560)
 private val pauseTimes = listOf(380L, 260L, 180L, 300L, 220L)
 
+// Catch effect from the UI preview (4cce570), in playback order.
+private val walletCatchFrames = intArrayOf(
+    R.drawable.wallet_catch_00,
+    R.drawable.wallet_catch_01,
+    R.drawable.wallet_catch_02,
+    R.drawable.wallet_catch_03,
+    R.drawable.wallet_catch_04,
+    R.drawable.wallet_catch_05,
+    R.drawable.wallet_catch_06,
+    R.drawable.wallet_catch_07,
+    R.drawable.wallet_catch_08,
+    R.drawable.wallet_catch_09,
+    R.drawable.wallet_catch_10,
+    R.drawable.wallet_catch_11,
+    R.drawable.wallet_catch_12,
+    R.drawable.wallet_catch_13,
+    R.drawable.wallet_catch_14
+)
+
+internal fun walletCatchFrameIndex(elapsedMillis: Long): Int? {
+    if (elapsedMillis < 0L) return null
+    return (elapsedMillis / 85L).takeIf { it < walletCatchFrames.size }?.toInt()
+}
+
 @Composable
 internal fun WalletEasterEgg(onDismiss: () -> Unit) {
     Dialog(
@@ -92,8 +117,8 @@ internal fun WalletEasterEgg(onDismiss: () -> Unit) {
         SideEffect { dialogWindow?.setDimAmount(0f) }
 
         val position = remember { Animatable(walletAtRest.position, Offset.VectorConverter) }
-        val opacity = remember { Animatable(1f) }
         var image by remember { mutableIntStateOf(walletAtRest.image) }
+        var catchFrame by remember { mutableIntStateOf(0) }
         var showSpeech by remember { mutableStateOf(true) }
         var caught by remember { mutableStateOf(false) }
         val dismiss by rememberUpdatedState(onDismiss)
@@ -106,9 +131,10 @@ internal fun WalletEasterEgg(onDismiss: () -> Unit) {
             }
 
             if (caught) {
-                showSpeech = false
-                moveTo(walletAtRest, 420, 100)
-                opacity.animateTo(0f, tween(300))
+                val start = withFrameMillis { it }
+                while (true) {
+                    catchFrame = withFrameMillis { walletCatchFrameIndex(it - start) } ?: break
+                }
                 dismiss()
             } else {
                 delay(430)
@@ -124,12 +150,12 @@ internal fun WalletEasterEgg(onDismiss: () -> Unit) {
             }
         }
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             val walletWidth = minOf(maxWidth * (132f / 390f), maxHeight * 0.4f)
             val walletHeight = walletWidth * (110f / 132f)
             val travelX = maxWidth - walletWidth
             val travelY = maxHeight - walletHeight
-            if (showSpeech) {
+            if (showSpeech && !caught) {
                 val speechWidth = minOf(maxWidth * (282f / 390f), maxHeight)
                 val speechHeight = speechWidth * (55f / 282f)
                 val speechTop = (travelY * walletAtRest.position.y - speechHeight).coerceAtLeast(0.dp)
@@ -141,26 +167,30 @@ internal fun WalletEasterEgg(onDismiss: () -> Unit) {
                         .size(speechWidth, speechHeight)
                 )
             }
+            val catchSize = walletWidth * (300f / 132f)
+            val spriteWidth = if (caught) catchSize else walletWidth
+            val spriteHeight = if (caught) catchSize else walletHeight
+            val extraWidth = (spriteWidth - walletWidth) / 2f
+            val extraHeight = (spriteHeight - walletHeight) / 2f
+            val catchTarget = if (caught) Modifier else Modifier.clickable(
+                role = Role.Button,
+                onClickLabel = "지갑 잡기",
+                interactionSource = null,
+                indication = null,
+                onClick = { caught = true }
+            )
             Image(
-                painterResource(image),
-                contentDescription = "도망가는 지갑",
+                painterResource(if (caught) walletCatchFrames[catchFrame] else image),
+                contentDescription = if (caught) null else "도망가는 지갑",
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (travelX * position.value.x).roundToPx(),
-                            (travelY * position.value.y).roundToPx()
+                            (travelX * position.value.x - extraWidth).roundToPx(),
+                            (travelY * position.value.y - extraHeight).roundToPx()
                         )
                     }
-                    .size(walletWidth, walletHeight)
-                    .graphicsLayer { alpha = opacity.value }
-                    .clickable(
-                        enabled = !caught,
-                        role = Role.Button,
-                        onClickLabel = "지갑 잡기",
-                        interactionSource = null,
-                        indication = null,
-                        onClick = { caught = true }
-                    )
+                    .size(spriteWidth, spriteHeight)
+                    .then(catchTarget)
             )
         }
     }
