@@ -109,7 +109,7 @@ class SubscriptionDetailScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun wowPeriodEditorOffersTheCoupangAppShortcut() {
+    fun wowPeriodEditorOffersTheCoupangAppShortcutAndCapturePicker() {
         val wow = Subscription(
             "쿠팡 와우", 7890, BillingCycle.MONTHLY, LocalDate.now().plusDays(1),
             catalogServiceId = CatalogService.COUPANG_WOW.id
@@ -124,6 +124,7 @@ class SubscriptionDetailScreenTest {
 
         compose.onNodeWithText("쿠팡 앱 열기").assertIsDisplayed()
         compose.onNodeWithText("마이쿠팡 → 와우 멤버십에서 절약 금액과 기간을 확인해 주세요.").assertIsDisplayed()
+        compose.onNodeWithText("캡처에서 불러오기").assertExists()
         compose.onNodeWithText("네이버 앱에서 적립 내역 보기").assertDoesNotExist()
     }
 
@@ -159,6 +160,7 @@ class SubscriptionDetailScreenTest {
             compose.onNodeWithText("기간 합계 입력").performClick()
             compose.onNodeWithText("네이버 앱에서 적립 내역 보기").assertIsDisplayed()
             compose.onNodeWithText("쿠팡 앱 열기").assertDoesNotExist()
+            compose.onNodeWithText("캡처에서 불러오기").assertDoesNotExist()
         } finally {
             runBlocking { job.cancelAndJoin() }
             file.delete()

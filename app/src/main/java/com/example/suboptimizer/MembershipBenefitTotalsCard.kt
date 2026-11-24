@@ -4,6 +4,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +38,7 @@ import java.io.IOException
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,8 +63,10 @@ internal fun MembershipBenefitTotalsCard(
             value = Result.failure(error)
         }
     }
-    var showEditor by remember(subscriptionId) { mutableStateOf(false) }
-    var editing by remember(subscriptionId) { mutableStateOf<MembershipBenefitTotal?>(null) }
+    var showEditor by rememberSaveable(subscriptionId) { mutableStateOf(false) }
+    var editing by rememberSaveable(subscriptionId, stateSaver = membershipBenefitEditorSaver) {
+        mutableStateOf<MembershipBenefitTotal?>(null)
+    }
     var deleting by remember(subscriptionId) { mutableStateOf<MembershipBenefitTotal?>(null) }
     var writing by remember(subscriptionId) { mutableStateOf(false) }
     var error by remember(subscriptionId) { mutableStateOf<String?>(null) }
@@ -108,7 +116,7 @@ internal fun MembershipBenefitTotalsCard(
         if (totals != null) {
             if (totals.isNotEmpty()) {
                 Text(
-                    "현재 등록한 구독료와 직접 입력한 기간 합계를 비교해요." +
+                    "현재 등록한 구독료와 저장한 기간 합계를 비교해요." +
                         if (isNaver) " Npay 1P는 1원으로 환산해요." else "",
                     color = colors.muted,
                     style = MaterialTheme.typography.bodySmall
@@ -142,10 +150,48 @@ internal fun MembershipBenefitTotalsCard(
     if (showEditor) {
         val current = editing
         val context = LocalContext.current
-        var start by remember { mutableStateOf(current?.start?.toString().orEmpty()) }
-        var end by remember { mutableStateOf(current?.end?.toString().orEmpty()) }
-        var amount by remember { mutableStateOf(current?.amount?.toString().orEmpty()) }
+        var start by rememberSaveable { mutableStateOf(current?.start?.toString().orEmpty()) }
+        var end by rememberSaveable { mutableStateOf(current?.end?.toString().orEmpty()) }
+        var amount by rememberSaveable { mutableStateOf(current?.amount?.toString().orEmpty()) }
         var launchFailed by remember { mutableStateOf(false) }
+        var readingCapture by remember { mutableStateOf(false) }
+        var captureStatus by rememberSaveable { mutableStateOf<String?>(null) }
+        val captureScope = rememberCoroutineScope()
+        val captureContract = remember { PickVisualMedia() }
+        val capturePicker = if (isNaver) null else rememberLauncherForActivityResult(captureContract) { uri ->
+            if (uri != null) {
+                readingCapture = true
+                captureStatus = null
+                error = null
+                captureScope.launch {
+                    try {
+                        val capture = readWowBenefitCapture(context, uri, today)
+                        if (capture == null) {
+                            captureStatus = "절약 합계를 확인하지 못했어요. 와우 멤버십 혜택 화면을 다시 고르거나 직접 입력해 주세요."
+                        } else {
+                            amount = capture.amountWon.toString()
+                            val period = capture.period
+                            captureStatus = when {
+                                current != null -> "캡처에서 읽은 금액과 기존 기간을 확인해 주세요."
+                                period == null -> "금액만 채웠어요. 같은 혜택의 시작일과 마지막 날을 확인해 주세요."
+                                else -> {
+                                    start = period.start.toString()
+                                    end = period.endInclusive.toString()
+                                    "금액과 기간을 채웠어요. 캡처의 내용과 맞는지 확인해 주세요."
+                                }
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        captureStatus = "캡처를 읽지 못했어요. 다시 선택하거나 직접 입력해 주세요."
+                    } finally {
+                        readingCapture = false
+                    }
+                }
+            }
+        }
+        val canEdit = !writing && !readingCapture
         val appName = if (isNaver) "네이버" else "쿠팡"
         AlertDialog(
             onDismissRequest = { if (!writing) showEditor = false },
@@ -153,7 +199,7 @@ internal fun MembershipBenefitTotalsCard(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        enabled = !writing,
+                        enabled = canEdit,
                         onClick = {
                             val intent = if (isNaver) naverRewardDetailsIntent()
                             else context.packageManager.getLaunchIntentForPackage(COUPANG_SHOPPING_PACKAGE)
@@ -174,25 +220,37 @@ internal fun MembershipBenefitTotalsCard(
                     if (launchFailed) {
                         Text("${appName} 앱을 열 수 없어요. ${appName} 앱 설치 상태를 확인해 주세요.", color = colors.urgent)
                     }
+                    if (capturePicker != null) {
+                        OutlinedButton(enabled = canEdit, onClick = {
+                            try {
+                                capturePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                            } catch (_: ActivityNotFoundException) {
+                                captureStatus = "사진 선택기를 열 수 없어요. 직접 입력해 주세요."
+                            }
+                        }) { Text("캡처에서 불러오기") }
+                        Text("선택한 사진을 이 기기에서 읽어요. 저장할 값을 확인해 주세요.", color = colors.muted)
+                        if (readingCapture) Text("캡처를 읽는 중이에요.", color = colors.muted)
+                        captureStatus?.let { Text(it, color = colors.muted) }
+                    }
                     Text("공식 내역에서 확인한 이용 기간의 시작일과 마지막 날을 입력해 주세요.")
                     OutlinedTextField(
                         value = start, onValueChange = { start = it }, label = { Text("시작일 (YYYY-MM-DD)") },
-                        singleLine = true, readOnly = current != null, enabled = !writing, modifier = Modifier.fillMaxWidth()
+                        singleLine = true, readOnly = current != null, enabled = canEdit, modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = end, onValueChange = { end = it }, label = { Text("마지막 날 (YYYY-MM-DD)") },
-                        singleLine = true, readOnly = current != null, enabled = !writing, modifier = Modifier.fillMaxWidth()
+                        singleLine = true, readOnly = current != null, enabled = canEdit, modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = amount, onValueChange = { amount = it }, label = { Text("$amountLabel ($unit)") },
-                        singleLine = true, enabled = !writing, modifier = Modifier.fillMaxWidth(),
+                        singleLine = true, enabled = canEdit, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     error?.let { Text(it, color = colors.urgent) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = !writing, onClick = {
+                TextButton(enabled = canEdit, onClick = {
                     write {
                         val total = parseMembershipBenefitTotal(start, end, amount, today)
                         store.saveMembershipBenefitTotal(subscriptionId, total)
@@ -217,6 +275,15 @@ internal fun MembershipBenefitTotalsCard(
         )
     }
 }
+
+private val membershipBenefitEditorSaver = listSaver<MembershipBenefitTotal?, String>(
+    save = { record ->
+        if (record == null) emptyList() else listOf(record.start.toString(), record.end.toString(), record.amount.toString())
+    },
+    restore = { values ->
+        if (values.isEmpty()) null else MembershipBenefitTotal(LocalDate.parse(values[0]), LocalDate.parse(values[1]), values[2].toLong())
+    }
+)
 
 private fun naverRewardDetailsIntent(): Intent {
     val uri = Uri.Builder()
