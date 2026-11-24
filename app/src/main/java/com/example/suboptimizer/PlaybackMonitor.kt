@@ -37,7 +37,7 @@ internal class PlaybackMonitor(
     private val store = PlaybackStore(context, service)
     private val subscriptions = SubscriptionStore(context.applicationContext)
     private val component = ComponentName(context, CoupangNotificationListener::class.java)
-    private val packageName = requireNotNull(service.app).packageName
+    private val packageName = store.playbackApp.packageName
     private val status = statuses.getValue(service)
     private var job: Job? = null
 

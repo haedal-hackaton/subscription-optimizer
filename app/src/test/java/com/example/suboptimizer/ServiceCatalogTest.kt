@@ -9,6 +9,19 @@ import org.junit.Test
 
 class ServiceCatalogTest {
     @Test
+    fun youtubePremiumObservesMusicPlaybackSeparatelyFromItsForegroundApp() {
+        val subscription = Subscription(
+            "YouTube Premium", 14900, BillingCycle.MONTHLY, LocalDate.of(2026, 12, 1),
+            appPackageName = "com.google.android.youtube", catalogServiceId = "youtube_premium"
+        )
+        val service = subscription.playbackObservationService()
+        assertTrue(service in CatalogService.playbackServices)
+        assertEquals("com.google.android.apps.youtube.music", service?.playbackApp?.packageName)
+        assertEquals("com.google.android.youtube", subscription.weeklyUsageService()?.app?.packageName)
+        assertEquals(service, subscription.copy(appPackageName = null).playbackObservationService())
+    }
+
+    @Test
     fun onlyEnablesMediaObservationForTheCorrectLinkedApp() {
         val millie = Subscription(
             "밀리의서재", 9900, BillingCycle.MONTHLY, LocalDate.of(2026, 12, 1),

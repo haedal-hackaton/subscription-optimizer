@@ -6,6 +6,9 @@ internal const val YOUTUBE_PACKAGE_NAME = "com.google.android.youtube"
 
 internal data class CatalogApp(val displayName: String, val packageName: String)
 
+private val spotifyApp = CatalogApp("Spotify", "com.spotify.music")
+private val millieApp = CatalogApp("밀리의서재", "kr.co.millie.millieshelf")
+
 internal enum class CatalogService(
     val id: String,
     val displayName: String,
@@ -14,11 +17,13 @@ internal enum class CatalogService(
     val hasWeeklyUsage: Boolean = false,
     val supportsUsageReview: Boolean = hasWeeklyUsage,
     val availableForRegistration: Boolean = true,
-    val supportsPlaybackObservation: Boolean = false
+    val playbackApp: CatalogApp? = null
 ) {
     YOUTUBE_PREMIUM(
-        "youtube_premium", "YouTube Premium", FOREGROUND_USAGE,
-        CatalogApp("YouTube", YOUTUBE_PACKAGE_NAME), hasWeeklyUsage = true
+        "youtube_premium", "YouTube Premium",
+        "$FOREGROUND_USAGE YouTube Music 앱의 재생 시간은 재생 감지를 켜면 따로 확인할 수 있어요.",
+        CatalogApp("YouTube", YOUTUBE_PACKAGE_NAME), hasWeeklyUsage = true,
+        playbackApp = CatalogApp("YouTube Music", "com.google.android.apps.youtube.music")
     ),
     NETFLIX(
         "netflix", "Netflix", WEEKLY_FOREGROUND_USAGE,
@@ -32,8 +37,8 @@ internal enum class CatalogService(
         "spotify", "Spotify",
         "Spotify 앱의 전면 사용 시간과 재생 감지로 관측한 시간을 따로 표시해요. " +
             "공식 계정 연동은 아직 지원하지 않아요.",
-        CatalogApp("Spotify", "com.spotify.music"),
-        hasWeeklyUsage = true, supportsUsageReview = false, supportsPlaybackObservation = true
+        spotifyApp,
+        hasWeeklyUsage = true, supportsUsageReview = false, playbackApp = spotifyApp
     ),
     COUPANG_WOW(
         "coupang_wow", "쿠팡 와우",
@@ -54,8 +59,8 @@ internal enum class CatalogService(
     MILLIE(
         "millie", "밀리의서재",
         "$WEEKLY_FOREGROUND_USAGE 재생 감지를 켜면 이 기기에서 관측된 재생 시간을 따로 볼 수 있어요.",
-        CatalogApp("밀리의서재", "kr.co.millie.millieshelf"),
-        hasWeeklyUsage = true, supportsUsageReview = false, supportsPlaybackObservation = true
+        millieApp,
+        hasWeeklyUsage = true, supportsUsageReview = false, playbackApp = millieApp
     ),
     NAVER_MYBOX(
         "naver_mybox", "네이버 MYBOX+", "공식 MYBOX API에서 사용량과 전체 용량을 조회하거나 직접 기록할 수 있어요."
@@ -63,7 +68,7 @@ internal enum class CatalogService(
 
     companion object {
         val apps = entries.mapNotNull { it.app }
-        val playbackServices = entries.filter { it.supportsPlaybackObservation }
+        val playbackServices = entries.filter { it.playbackApp != null }
 
         fun fromId(id: String?): CatalogService? = entries.firstOrNull { it.id == id }
 
@@ -72,7 +77,9 @@ internal enum class CatalogService(
     }
 }
 
-internal fun Subscription.playbackObservationService(): CatalogService? =
-    CatalogService.fromId(catalogServiceId)?.takeIf {
-        it.supportsPlaybackObservation && it.app?.packageName == appPackageName
-    }
+internal fun Subscription.playbackObservationService(): CatalogService? {
+    val service = CatalogService.fromId(catalogServiceId) ?: return null
+    val player = service.playbackApp ?: return null
+    // Music playback belongs to YouTube Premium independently of the app chosen for foreground usage.
+    return service.takeIf { it == CatalogService.YOUTUBE_PREMIUM || player.packageName == appPackageName }
+}

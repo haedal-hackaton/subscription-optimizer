@@ -26,15 +26,16 @@ internal data class PlaybackSnapshot(
 internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val service: CatalogService) {
     constructor(context: Context, service: CatalogService) : this(context.applicationContext.playbackDataStore, service)
 
-    init {
-        require(service.supportsPlaybackObservation)
-    }
+    val playbackApp = requireNotNull(service.playbackApp)
 
     private val keyPrefix = if (service == CatalogService.SPOTIFY) "" else "${service.id}_"
     private val enabledKey = booleanPreferencesKey("${keyPrefix}enabled")
     private val revisionKey = longPreferencesKey("${keyPrefix}revision")
     private val dailyKey = stringSetPreferencesKey("${keyPrefix}daily_millis")
-    val historyPeriod = if (service == CatalogService.SPOTIFY) UsagePeriod.MONTH else UsagePeriod.WEEK
+    val historyPeriod = when (service) {
+        CatalogService.SPOTIFY, CatalogService.YOUTUBE_PREMIUM -> UsagePeriod.MONTH
+        else -> UsagePeriod.WEEK
+    }
 
     val snapshot: Flow<PlaybackSnapshot> = dataStore.data.map { preferences ->
         PlaybackSnapshot(

@@ -130,6 +130,37 @@ class PlaybackStoreTest {
         }
     }
 
+    @Test
+    fun youtubeMusicStoresThirtyDaysIndependentlyOfSpotify() = runBlocking {
+        val job = Job()
+        try {
+            val data = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
+                folder.root.resolve("spotify_playback.preferences_pb")
+            }
+            val spotify = PlaybackStore(data, CatalogService.SPOTIFY)
+            val music = PlaybackStore(data, CatalogService.YOUTUBE_PREMIUM)
+            spotify.setEnabled(true)
+            val spotifyRevision = spotify.snapshot.first().settings.revision
+            spotify.record(spotifyRevision, mapOf(today to 45_000L), today)
+            assertFalse(music.snapshot.first().settings.enabled)
+            assertTrue(music.snapshot.first().dailyMillis.isEmpty())
+
+            music.setEnabled(true)
+            val musicRevision = music.snapshot.first().settings.revision
+            val previous = today.minusDays(30)
+            val cutoff = today.minusDays(29)
+            music.record(musicRevision, mapOf(previous to 8_000L), previous)
+            music.record(musicRevision, mapOf(cutoff to 12_000L, today to 21_000L), today)
+            assertEquals(mapOf(cutoff to 12_000L, today to 21_000L), music.snapshot.first().dailyMillis)
+
+            music.clearHistory()
+            assertTrue(music.snapshot.first().dailyMillis.isEmpty())
+            assertEquals(mapOf(today to 45_000L), spotify.snapshot.first().dailyMillis)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
     private fun open(job: Job, service: CatalogService = CatalogService.SPOTIFY) = PlaybackStore(
         PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
             folder.root.resolve("spotify_playback.preferences_pb")

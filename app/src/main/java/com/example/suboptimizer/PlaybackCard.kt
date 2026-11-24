@@ -36,7 +36,7 @@ internal fun PlaybackCard(
     val colors = dashboardColors()
     val scope = rememberCoroutineScope()
     val service = store.service
-    val name = service.displayName
+    val name = store.playbackApp.displayName
     val status by remember(service) { PlaybackMonitor.statusFor(service) }.collectAsState()
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
