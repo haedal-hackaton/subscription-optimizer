@@ -140,6 +140,29 @@ window.visualViewport?.addEventListener('resize',fit);
 function stop(){
  cancelAnimationFrame(frame);game?.remove();game=null;taps=[];
 }
+// A restricted preview can run JavaScript while blocking form submissions or persistent storage.
+const previewMemory = new Map();
+let temporaryStorage = false;
+function readSavedValue(key) {
+ if(temporaryStorage)return previewMemory.get(key)??null;
+ try{return localStorage.getItem(key)}
+ catch(error){
+  if(error.name!=='SecurityError')throw error;
+  temporaryStorage=true;return previewMemory.get(key)??null;
+ }
+}
+function writeSavedValue(key,value) {
+ if(temporaryStorage){if(value===null)previewMemory.delete(key);else previewMemory.set(key,value);return}
+ if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);
+}
+function bindSave(form,save) {
+ const run=e=>{e.preventDefault();save()};
+ form.querySelector('[data-save]').onclick=run;
+ form.onsubmit=run;
+ form.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&e.target.matches('input:not([type=checkbox])'))run(e);
+ };
+}
 const preferenceKey = 'suboptimizer.settings.v1';
 const defaultPrefs = { payment: false, saving: false, report: false, day: '1' };
 let prefs = {...defaultPrefs};
@@ -189,7 +212,7 @@ function showMobilePlan(panel, opener){
   <label for="mp-network">이용망</label><select id="mp-network" name="network"></select></div>
   <label for="mp-name">요금제명</label><input id="mp-name" name="planName">
   <label for="mp-fee">실제 월 통신요금 (원)</label><input id="mp-fee" name="monthlyBillWon" inputmode="numeric" placeholder="0">
-  <p class="plan-error" role="alert"></p><button type="submit" class="primary">저장하기</button><button type="button" class="quiet cancel">취소</button></div></form>
+  <p class="plan-error" role="alert"></p><button type="button" data-save class="primary">저장하기</button><button type="button" class="quiet cancel">취소</button></div></form>
   <button class="quiet reset" hidden>등록 정보 초기화</button><p class="hint feedback" role="status"></p></div>
   <div class="shade" hidden><dialog open aria-modal="true" aria-labelledby="mp-question"><h3 id="mp-question">등록된 통신요금제 정보를 삭제할까요?</h3><div class="actions"><button class="keep">취소</button><button class="confirm">초기화</button></div></dialog></div>`;
   panel.append(page);
@@ -197,7 +220,7 @@ function showMobilePlan(panel, opener){
   const form=q('form'), fields=form.elements;
   const feedback=q('.feedback'), shade=q('.shade');
   let plan=null;
-  try{plan=JSON.parse(localStorage.getItem(storageKey));}
+  try{plan=JSON.parse(readSavedValue(storageKey));}
   catch{feedback.textContent='저장된 요금제 정보를 불러올 수 없어요.';}
   function options(select,values){
     select.add(new Option('선택해 주세요',''));
@@ -231,8 +254,7 @@ function showMobilePlan(panel, opener){
     syncCarrier();form.hidden=false;q('.edit').hidden=true;q('.reset').hidden=true;
     fields.carrier.focus();
   }
-  form.onsubmit=e=>{
-    e.preventDefault();
+  bindSave(form,()=>{
     const carrier=fields.carrier.value,mvno=carrier==='MVNO';
     const planName=fields.planName.value.trim(), raw=fields.monthlyBillWon.value.trim();
     const provider=mvno?fields.operatorName.value.trim():'',network=mvno?fields.network.value:'';
@@ -249,16 +271,16 @@ function showMobilePlan(panel, opener){
       if(!valid){fields[key].setAttribute('aria-invalid','true');messages.textContent=message;fields[key].focus();return;}
     }
     const next={carrier,planName,monthlyBillWon:BigInt(raw).toString(),...(mvno?{operatorName:provider,network}: {})};
-    try{localStorage.setItem(storageKey,JSON.stringify(next));}
+    try{writeSavedValue(storageKey,JSON.stringify(next));}
     catch{messages.textContent='요금제를 저장할 수 없어요. 저장 공간을 확인해 주세요.';return;}
-    plan=next;renderPlan();feedback.textContent='요금제를 저장했어요.';q('.edit').focus();
-  };
+    plan=next;renderPlan();feedback.textContent=temporaryStorage?'이번 미리보기에서만 저장했어요. 파일을 브라우저에서 열면 계속 보관할 수 있어요.':'요금제를 저장했어요.';q('.edit').focus();
+  });
   function confirmation(visible){
     shade.hidden=!visible;q('.heading').inert=visible;q('.scroll').inert=visible;
     (visible?q('.keep'):q('.reset')).focus();
   }
   q('.confirm').onclick=()=>{
-    try{localStorage.removeItem(storageKey);}
+    try{writeSavedValue(storageKey,null);}
     catch{confirmation(false);feedback.textContent='요금제 정보를 초기화할 수 없어요.';return;}
     confirmation(false);plan=null;renderPlan();feedback.textContent='등록 정보를 초기화했어요.';q('.edit').focus();
   };
@@ -285,7 +307,7 @@ function showPreferences(opener) {
   `</div><h2>앱 권한 관리</h2><div class="card">`+prefRow('usage','앱 사용정보 접근 권한','상태 확인 불가')+prefRow('notification','알림 권한','상태 확인 불가')+
   `</div>
   <h2>결제 알림 설정</h2><div class="card">`+
-  [['payment','결제일 알림'],['saving','절약 추천 알림'],['report','월간 구독 분석 리포트 알림']].map(([key,title])=>'<button class="row" role="switch" data-switch="'+key+'">'+title+'<span class="toggle" aria-hidden="true"></span></button>').join('')+
+  [['payment','결제 예정 알림'],['saving','절약 추천 알림'],['report','월간 구독 분석 리포트 알림']].map(([key,title])=>'<button class="row" role="switch" data-switch="'+key+'">'+title+'<span class="toggle" aria-hidden="true"></span></button>').join('')+
   `<fieldset><legend>결제일 알림 시점</legend><div class="choices">`+
   [['0','결제 당일'],['1','결제 1일 전'],['3','결제 3일 전']].map(([v,s])=>'<label><input type="radio" name="payday" value="'+v+'"><span>'+s+'</span></label>').join('')+
   `</div></fieldset></div><p class="hint" role="status"></p>
@@ -301,7 +323,7 @@ function showPreferences(opener) {
     panel.querySelectorAll('[data-switch]').forEach(b=>b.setAttribute('aria-checked',String(prefs[b.dataset.switch])));
     panel.querySelector('fieldset').disabled=!prefs.payment;
     panel.querySelectorAll('[name=payday]').forEach(r=>r.checked=r.value===prefs.day);
-    panel.querySelector('.hint').textContent=(storeAvailable || window.__figmaPreview?'이 환경에 설정을 저장해요.':'지금은 설정을 저장할 수 없어 이번 실행에만 적용돼요.')+' 실제 휴대폰 알림은 발송되지 않아요.';
+    panel.querySelector('.hint').textContent=(storeAvailable || window.__figmaPreview?'이 환경에 설정을 저장해요.':'지금은 설정을 저장할 수 없어 이번 실행에만 적용돼요.')+' 결제 예정 알림 설정은 등록된 모든 구독에 적용돼요. 실제 Android 결제 알림 발송은 미구현이에요.';
   }
   panel.refreshPrefs=sync;
   function closeNote(){
@@ -348,11 +370,10 @@ const catalogue=[
  ['밀리의 서재','전자책·오디오북','',null,'','405-73']
 ].map(([name,category,plan,amount,date,evidence],icon)=>({name,category,plan,amount,date,evidence,icon}));
 const subscriptionKey='suboptimizer.registered.v1';
-const ACTIVE='이용 중', statuses=[ACTIVE,'일시 중지','해지'];
 const sampleUsage=[{minutes:{7:320,30:1200}},{minutes:{7:0,30:0}},{minutes:{7:252,30:960}},
  {note:'배송·할인 혜택 5,500원'},{note:'추가 적립 1,800P'},{note:'OneDrive 48GB'}];
 function initialRows(){
- return catalogue.slice(0,6).map((c,i)=>({id:'sample-'+i,name:c.name,icon:c.icon,category:c.category,plan:c.plan,amount:c.amount,cycle:'월간',date:c.date,status:ACTIVE,alert:true,usage:{source:'시연용 데이터',...sampleUsage[i]},previousAnnual:null,reviewed:false}));
+ return catalogue.slice(0,6).map((c,i)=>({id:'sample-'+i,name:c.name,icon:c.icon,category:c.category,plan:c.plan,amount:c.amount,cycle:'월간',date:c.date,usage:{source:'시연용 데이터',...sampleUsage[i]},previousAnnual:null,reviewed:false}));
 }
 function annualCost(r){return r.amount*(r.cycle==='월간'?12:1)}
 function won(v){return Math.round(v).toLocaleString('ko-KR')+'원'}
@@ -365,11 +386,11 @@ function nextDue(row,today=iso(new Date())){
  let result=at(offset);if(result<today)result=at(offset+(row.cycle==='월간'?1:12));return result;
 }
 function valid(r){
- return r && typeof r.id==='string' && catalogue[r.icon]?.name===r.name && typeof r.plan==='string' && Number.isSafeInteger(r.amount)&&r.amount>=0&&r.amount<=999999999 && ['월간','연간'].includes(r.cycle)&&statuses.includes(r.status)&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&iso(new Date(r.date+'T12:00:00'))===r.date;
+ return r && typeof r.id==='string' && catalogue[r.icon]?.name===r.name && typeof r.plan==='string' && Number.isSafeInteger(r.amount)&&r.amount>=0&&r.amount<=999999999 && ['월간','연간'].includes(r.cycle)&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&iso(new Date(r.date+'T12:00:00'))===r.date;
 }
 const Subscriptions=(()=>{
  function read(){
-  const s=localStorage.getItem(subscriptionKey);if(s===null)return initialRows();
+  const s=readSavedValue(subscriptionKey);if(s===null)return initialRows();
   const a=JSON.parse(s);if(!Array.isArray(a)||!a.every(valid)||new Set(a.map(r=>r.id)).size!==a.length)throw Error('구독 데이터를 읽을 수 없어요.');
   return a;
  }
@@ -378,7 +399,7 @@ const Subscriptions=(()=>{
  function change(transform){
   if(fault)throw Error(fault);
   const changed=transform(read());if(!changed.every(valid))throw Error('입력한 금액과 결제일을 확인해 주세요.');
-  localStorage.setItem(subscriptionKey,JSON.stringify(changed));rows=changed;
+  writeSavedValue(subscriptionKey,JSON.stringify(changed));rows=changed;
  }
  return {get rows(){return rows},get fault(){return fault},
   save(fields,id){
@@ -395,7 +416,7 @@ const Subscriptions=(()=>{
  };
 })();
 function summary(){
- const active=Subscriptions.rows.filter(r=>r.status===ACTIVE);
+ const active=Subscriptions.rows;
  return {active,total:active.reduce((s,r)=>s+annualCost(r),0),upcoming:active.slice().sort((a,b)=>nextDue(a).localeCompare(nextDue(b))||a.name.localeCompare(b.name,'ko'))};
 }
 function saving(r){return r.previousAnnual==null?0:Math.max(0,r.previousAnnual-annualCost(r))}
@@ -558,7 +579,7 @@ function rate(r,days){
  const n=r.usage?.minutes?.[days];
  return n>0?'시간당 약 '+won(annualCost(r)/12*(days/30)/(n/60))+' · '+days+'일/30일 환산':'시간당 비용 산정 불가';
 }
-function subsRow(r){return textRow(r.name,r.plan+' · '+(r.status===ACTIVE?nextDue(r).slice(5).replace('-','.'):r.status),won(r.amount)+(r.cycle==='연간'?' / 연':''),route('detail',r.id),icon(r))}
+function subsRow(r){return textRow(r.name,r.plan+' · '+nextDue(r).slice(5).replace('-','.'),won(r.amount)+(r.cycle==='연간'?' / 연':''),route('detail',r.id),icon(r))}
 function listView(monthly=false){
  const {active,total,upcoming}=summary();const next=upcoming[0];
  if(monthly){
@@ -585,8 +606,8 @@ function storeChoices(){
  catch{return false}
 }
 function eligible(row,pick){
- return row?.status===ACTIVE && ['price','pause','cancel'].includes(pick.type) &&
-  (pick.type!=='price'||(row.cycle===pick.cycle && Number.isSafeInteger(pick.amount) && pick.amount>=0 && pick.amount<row.amount && typeof pick.plan==='string'));
+ return row && pick.type==='price' && row.cycle===pick.cycle && Number.isSafeInteger(pick.amount) &&
+  pick.amount>=0 && pick.amount<row.amount && typeof pick.plan==='string';
 }
 function cleanChoices(){
  let changed=false;
@@ -596,28 +617,24 @@ function cleanChoices(){
  if(changed)storeChoices();
 }
 function comparison(rows,picks){
- const active=rows.filter(r=>r.status===ACTIVE);
+ const active=rows;
  const before=active.reduce((sum,r)=>sum+annualCost(r),0);
  const changes=active.flatMap(row=>{
   const pick=picks.get(row.id);
   if(!pick||!eligible(row,pick))return [];
-  const updated=pick.type==='price'?{...row,plan:pick.plan||row.plan,amount:pick.amount,previousAnnual:annualCost(row)}:{...row,status:pick.type==='pause'?'일시 중지':'해지'};
-  const after=updated.status===ACTIVE?annualCost(updated):0;
+  const updated={...row,plan:pick.plan||row.plan,amount:pick.amount,previousAnnual:annualCost(row)};
+  const after=annualCost(updated);
   return [{row,pick,updated,after,delta:annualCost(row)-after}];
  });
  const saved=changes.reduce((sum,x)=>sum+x.delta,0);
- return {before,after:before-saved,saved,active:active.length,count:active.length-changes.filter(x=>x.updated.status!==ACTIVE).length,changes};
+ return {before,after:before-saved,saved,active:active.length,count:active.length,changes};
 }
-function kindLabel(p){return {price:'요금제 변경',pause:'일시 중지',cancel:'해지'}[p.type]}
+function kindLabel(){return '요금제 변경'}
 function changeDescription(c){
- if(c.pick.type==='price')return c.row.cycle+' '+won(c.row.amount)+' → '+won(c.updated.amount)+' · '+c.updated.plan+' (사용자 입력)';
- return '이용 중 → '+c.updated.status+' · 월 환산 '+won(annualCost(c.row)/12)+' 제외';
+ return c.row.cycle+' '+won(c.row.amount)+' → '+won(c.updated.amount)+' · '+c.updated.plan+' (사용자 입력)';
 }
 function choiceEditor(r,p){
- const method=p?.type||'price';
- return '<form class="opt-editor" data-edit="'+htmlEscape(r.id)+'"><label>비교할 변경<select name="method">'+
- [['price','요금제 변경'],['pause','일시 중지'],['cancel','해지']].map(([key,label])=>'<option value="'+key+'" '+(key===method?'selected':'')+'>'+label+'</option>').join('')+
- '</select></label><div class="opt-price" '+(method==='price'?'':'hidden')+'><label>대안 '+r.cycle+' 결제액 (원 · 사용자 입력)<input name="alternative" type="number" step="1" min="0" max="'+(r.amount-1)+'" inputmode="numeric" '+(method==='price'?'required':'disabled')+' value="'+(p?.type==='price'?p.amount:'')+'" placeholder="직접 확인한 금액"></label><label>변경할 요금제명 (선택)<input name="newPlan" maxlength="50" value="'+htmlEscape(p?.plan||'')+'" placeholder="'+htmlEscape(r.plan)+'"></label></div>'+
+ return '<form class="opt-editor" data-edit="'+htmlEscape(r.id)+'"><div class="opt-price"><label>대안 '+r.cycle+' 결제액 (원 · 사용자 입력)<input name="alternative" type="number" step="1" min="0" max="'+(r.amount-1)+'" inputmode="numeric" required value="'+(p?.type==='price'?p.amount:'')+'" placeholder="직접 확인한 금액"></label><label>변경할 요금제명 (선택)<input name="newPlan" maxlength="50" value="'+htmlEscape(p?.plan||'')+'" placeholder="'+htmlEscape(r.plan)+'"></label></div>'+
  '<small>현재 '+htmlEscape(r.plan)+' · '+r.cycle+' '+won(r.amount)+'</small><div class="opt-actions"><button type="button" data-opt="close">취소</button><button class="solid" type="submit">'+(p?'선택 변경':'선택 완료')+'</button></div></form>';
 }
 function optionCard(r){
@@ -680,16 +697,10 @@ function approval(){
   screenBox.querySelector('#opt-summary .kicker').textContent='선택한 변경을 앱에 반영했어요.';
  };
 }
-screenBox.addEventListener('change',e=>{
- if(e.target.name!=='method')return;
- const form=e.target.closest('.opt-editor');if(!form)return;
- const price=e.target.value==='price';form.querySelector('.opt-price').hidden=!price;
- form.elements.alternative.disabled=!price;form.elements.alternative.required=price;
-});
 screenBox.addEventListener('submit',e=>{
  const form=e.target.closest('.opt-editor');if(!form)return;e.preventDefault();
  const id=form.dataset.edit,r=Subscriptions.rows.find(x=>x.id===id);if(!r)return;
- const pick={id,type:form.elements.method.value,cycle:r.cycle,amount:form.elements.alternative.valueAsNumber,plan:form.elements.newPlan.value.trim()};
+ const pick={id,type:'price',cycle:r.cycle,amount:form.elements.alternative.valueAsNumber,plan:form.elements.newPlan.value.trim()};
  if(!eligible(r,pick))return;
  choices.set(id,pick);const saved=storeChoices();editingChoice=null;expanded=true;updateComparison('#opt-summary');
  if(!saved)screenBox.querySelector('#opt-summary .kicker').textContent='이번 실행에서만 선택이 유지돼요.';
@@ -732,20 +743,31 @@ function formView(r,index){
  '<label class="field">결제 주기<select name="cycle"><option>월간</option><option>연간</option></select></label>'+
  '<label class="field">다음 결제일<input name="date" required type="date" min="1900-01-01" max="9999-12-31"></label>'+
  '<div class="link-field"><strong>사용량을 연결할 앱</strong><div class="link-line"><span class="app-name"></span><button class="choose" type="button"></button></div><small>휴대폰 앱과 연결하면 실제 사용시간을 분석할 수 있어요.</small><button type="button" class="unlink" hidden>연결 해제하기</button></div>'+
- '<label class="field">구독 상태<select name="status">'+statuses.map(s=>'<option>'+s+'</option>').join('')+'</select></label>'+
- '<label><input name="alarm" type="checkbox"> 결제 알림 설정</label><small>알림 발송은 연결되지 않았어요.</small><p class="formError" role="alert"></p><button class="button primary" type="submit">저장</button>'+button('취소','back')+'</form>',{overflowY:'auto'});
+ '<p class="formError" role="alert"></p><button class="button primary" type="button" data-save>저장</button>'+button('취소','back')+'</form>',{overflowY:'auto'});
  const form=f.querySelector('form'),inputs=form.elements;
- for(const k of ['plan','amount','date','cycle','status'])inputs[k].value=r?.[k]??({plan:'',amount:'',date:'',cycle:'월간',status:ACTIVE}[k]);
- const displayedDate=r&&r.status===ACTIVE?nextDue(r):r?.date;
+ for(const k of ['plan','amount','date','cycle'])inputs[k].value=r?.[k]??({plan:'',amount:'',date:'',cycle:'월간'}[k]);
+ const displayedDate=r?nextDue(r):undefined;
  if(displayedDate)inputs.date.value=displayedDate;
- inputs.alarm.checked=r?.alert??true;
  const linkedPackage=editLink(form,r?.appPackageName);
- form.onsubmit=e=>{e.preventDefault();try{
-  const fields={appPackageName:linkedPackage(),name:c.name,icon:index,category:c.category,plan:inputs.plan.value.trim(),amount:Number(inputs.amount.value),date:inputs.date.value,cycle:inputs.cycle.value,status:inputs.status.value,alert:inputs.alarm.checked};
+ form.oninput=e=>{e.target.removeAttribute('aria-invalid');f.querySelector('.formError').textContent=''};
+ bindSave(form,()=>{try{
+  const error=f.querySelector('.formError');
+  error.textContent='';
+  const missing=!inputs.plan.value.trim()?[inputs.plan,'요금제를 입력해 주세요.']:
+   !inputs.amount.value.trim()||!inputs.amount.validity.valid?[inputs.amount,'결제 금액을 0원 이상 999,999,999원 이하의 정수로 입력해 주세요.']:
+   !inputs.date.value||!inputs.date.validity.valid?[inputs.date,'다음 결제일을 입력해 주세요.']:null;
+  if(missing){error.textContent=missing[1];missing[0].setAttribute('aria-invalid','true');missing[0].focus();return}
+
+  const fields={appPackageName:linkedPackage(),name:c.name,icon:index,category:c.category,plan:inputs.plan.value.trim(),amount:Number(inputs.amount.value),date:inputs.date.value,cycle:inputs.cycle.value};
   if(r && fields.date===displayedDate && fields.cycle===r.cycle)fields.date=r.date;
   if(!fields.plan)throw Error('요금제를 입력해 주세요.');
-  Subscriptions.save(fields,r?.id);if(isEdit&&fromCalendar(r.id)){historyStack.pop();go(route('detail',r.id),true);return}historyStack.splice(0,historyStack.length,homePage);go(isEdit?route('detail',r.id):tabList,true);
- }catch(err){f.querySelector('.formError').textContent=err.message||'저장하지 못했어요.';}};
+  Subscriptions.save(fields,r?.id);
+  if(isEdit&&fromCalendar(r.id)){historyStack.pop();go(route('detail',r.id),true)}
+  else{historyStack.splice(0,historyStack.length,homePage);go(isEdit?route('detail',r.id):tabList,true)}
+  const notice=document.createElement('p');notice.className='card';notice.setAttribute('role','status');
+  notice.textContent=temporaryStorage?'이번 미리보기에서만 저장했어요. 계속 보관하려면 내려받은 파일을 브라우저에서 열어 주세요.':'구독 정보를 저장했어요.';
+  bodyPane.prepend(notice);
+ }catch(err){f.querySelector('.formError').textContent=err.name==='QuotaExceededError'?'저장 공간이 부족해요. 입력한 내용은 이 화면에 남아 있어요.':err.message||'저장하지 못했어요.';}});
 }
 function itemView(kind,r){
  if(!r){go(tabList,true);return}
@@ -764,18 +786,18 @@ function itemView(kind,r){
  if(usage){
   box([], '<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">사용 분석 · '+htmlEscape(costLine(r))+'</p>'+usageMarkup(r,days)+button('최근 7일','period7',days===7?'primary':'')+button('최근 30일','period30',days===30?'primary':'')+button('이용 기준과 자료 보기',route('source',r.id))+(originalExtras?button(originalExtras[0],originalExtras[1]):'')+button('구독 상세로',route('detail',r.id)));return;
  }
- box([16,45,358,809],'<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">'+(usage?'사용 분석':'절약 추천')+' · '+htmlEscape(r.status)+'</p><div class="card"><strong>'+htmlEscape(costLine(r))+'</strong><p>최근 '+days+'일 · '+htmlEscape(currentUse(r,days))+'</p><small>'+htmlEscape(r.usage?.source||'사용량 데이터 없음')+'</small><p>'+htmlEscape(rate(r,days))+'</p></div>'+
+ box([16,45,358,809],'<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">'+(usage?'사용 분석':'절약 추천')+'</p><div class="card"><strong>'+htmlEscape(costLine(r))+'</strong><p>최근 '+days+'일 · '+htmlEscape(currentUse(r,days))+'</p><small>'+htmlEscape(r.usage?.source||'사용량 데이터 없음')+'</small><p>'+htmlEscape(rate(r,days))+'</p></div>'+
  (usage?button('최근 7일','period7',days===7?'primary':'')+button('최근 30일','period30',days===30?'primary':''):'')+
  '<div class="card"><b>이용 기록 확인</b><p>'+(!r.usage?'이용량을 판단할 데이터가 없어요.':r.usage.note?'서비스별 이용 지표를 기준으로 확인하세요.':r.usage.minutes?.[days]===0?'이 기간 화면 이용 기록이 0분이에요. 다른 기기 시청이나 백그라운드 이용도 함께 확인해 보세요.':'다른 기기 이용과 백그라운드 재생은 포함되지 않을 수 있어요.')+'</p>'+(r.icon===6?'<small>화면 사용시간과 실제 독서·오디오북 청취 시간은 다를 수 있어요.</small>':'')+'</div>'+
  (saving(r)?muted('월 환산 '+won(r.previousAnnual/12)+' → '+won(annualCost(r)/12)+' · 연간 예상 절약액 '+won(saving(r))):'')+
  (usage?(r.icon===6?button('앱 권한 안내','405-77'):button('이용 기준과 자료 보기',route('source',r.id))):button(r.reviewed?'점검 상태 변경 · 다시 점검':'점검 상태 변경 · 확인 완료','reviewed','ice'))+
  (originalExtras?button(originalExtras[0],originalExtras[1]):'')+button('구독 상세로',route('detail',r.id)),{overflowY:'auto'});return;
  }
- box([16,44,358,813],'<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">구독 상세 · '+htmlEscape(r.category)+'</p><div class="card" style="margin-top:20px"><small>내 결제액</small><h2>'+won(r.amount)+'</h2><p>'+htmlEscape(r.plan)+' · '+r.cycle+'</p><p>월 환산 '+won(annualCost(r)/12)+'</p><p>다음 결제 '+(r.status===ACTIVE?nextDue(r):'예정 없음')+'</p><small>'+r.status+' · 결제 알림 '+(r.alert?'켜짐':'꺼짐')+'</small></div>'+
+ box([16,44,358,813],'<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">구독 상세 · '+htmlEscape(r.category)+'</p><div class="card" style="margin-top:20px"><small>내 결제액</small><h2>'+won(r.amount)+'</h2><p>'+htmlEscape(r.plan)+' · '+r.cycle+'</p><p>월 환산 '+won(annualCost(r)/12)+'</p><p>다음 결제 '+nextDue(r)+'</p></div>'+
  usageMarkup(r)+(fromCalendar(r.id)?button('‹ 결제 캘린더로','back'):'')+button('수정하기',route('edit',r.id),'primary')+button('다른 구독 추가','24-2')+button('삭제하기','confirmDelete','danger')+button('목록으로',tabList)+button('이용 기준과 자료 보기',route('usage',r.id)),{overflowY:'auto'});
 }
 function confirmDelete(r){
- const el=box([0,0,390,947],'<div class="card" role="alertdialog" aria-label="구독 삭제"><h3>'+htmlEscape(r.name)+' 구독을 삭제할까요?</h3><p>앱에 저장한 구독 정보만 삭제돼요. 실제 서비스의 자동결제는 별도로 해지해야 해요.</p>'+button('취소','dismiss')+button('삭제하기','remove','primary')+'<small role="alert"></small></div>',{background:'#172a4980',padding:'310px 25px 0',zIndex:2});
+ const el=box([0,0,390,947],'<div class="card" role="alertdialog" aria-label="구독 삭제"><h3>'+htmlEscape(r.name)+' 구독을 삭제할까요?</h3><p>앱에서 삭제해도 실제 구독 서비스가 해지되는 것은 아닙니다.</p>'+button('취소','dismiss')+button('삭제하기','remove','primary')+'<small role="alert"></small></div>',{background:'#172a4980',padding:'310px 25px 0',zIndex:2});
  el.id='deleteSheet';for(const n of screenBox.children)if(n!==el)n.inert=true;el.querySelector('button').focus();
 }
 function closeDelete(){document.getElementById('deleteSheet')?.remove();for(const n of screenBox.children)n.inert=false}
@@ -791,11 +813,11 @@ function countdown(date,today){
 // nextDue uses the registered anchor day, including its original month-end or leap day.
 function monthEvents(month){
  const first=month+'-01';
- return Subscriptions.rows.filter(r=>r.status===ACTIVE).map(row=>({row,date:nextDue(row,first)}))
+ return Subscriptions.rows.map(row=>({row,date:nextDue(row,first)}))
  .filter(e=>e.date.slice(0,7)===month).sort((a,b)=>a.date.localeCompare(b.date)||a.row.name.localeCompare(b.row.name,'ko'));
 }
 function reminderDate(event){
- if(!prefs.payment||!event.row.alert)return null;
+ if(!prefs.payment)return null;
  const d=localDate(event.date);d.setDate(d.getDate()-Number(prefs.day));return iso(d);
 }
 function fromCalendar(id){
@@ -814,7 +836,7 @@ function paintCalendar(){
  }).join('');
  const cards=selected.map(e=>{
   const r=e.row,notice=reminderDate(e),status=e.date<today?'예정일 지남 · 결제 미확인':'결제 예정';
-  return '<button class="cal-event" data-act="'+htmlEscape(route('detail',r.id))+'"><img alt="" src="'+icon(r)+'"><span><b>'+htmlEscape(r.name)+'</b><small>'+htmlEscape(r.plan)+' · '+r.cycle+'</small><small>'+status+' · '+countdown(e.date,today)+'</small></span><strong>'+won(r.amount)+'</strong></button>'+(notice?'<small class="cal-note">알림 설정일 '+notice+' · 실제 발송 미연결</small>':'');
+  return '<button class="cal-event" data-act="'+htmlEscape(route('detail',r.id))+'"><img alt="" src="'+icon(r)+'"><span><b>'+htmlEscape(r.name)+'</b><small>'+htmlEscape(r.plan)+' · '+r.cycle+'</small><small>'+status+' · '+countdown(e.date,today)+'</small></span><strong>'+won(r.amount)+'</strong></button>'+(notice?'<small class="cal-note">알림 설정일 '+notice+' · 실제 발송 미구현</small>':'');
  }).join('');
  bodyPane.innerHTML='<section class="cal"><header><button data-act="back" aria-label="홈으로 돌아가기">‹</button><h1>결제 예정 캘린더</h1></header>'+
  '<section class="card dark"><small>'+monthLabel+' 결제 일정 합계</small><h2>'+won(events.reduce((s,e)=>s+e.row.amount,0))+'</h2><p>총 '+events.length+'건 · 월간·연간 실제 결제 예정액</p><small>이달 다음 결제　'+(next?htmlEscape(next.row.name)+' · '+next.date.slice(5).replace('-','/')+' · '+countdown(next.date,today):'남은 일정 없음')+'</small></section>'+
@@ -902,7 +924,7 @@ function responsiveList(){
  bodyPane.innerHTML=pageHead('내 구독','이용 중인 구독 서비스 '+active.length+'개','<button class="pill" aria-label="구독 추가" data-act="24-2">＋ 구독 추가</button>')+
  '<section class="list-summary"><div><small>월 구독료 합계</small><h2>'+won(total/12)+'</h2><small>활성 구독 월 환산 합계</small></div><button '+(n?'data-act="'+route('detail',n.id)+'"':'disabled')+'><small>다음 결제 예정</small><b>'+htmlEscape(n?nextDue(n).slice(5)+' · '+n.name:'예정 없음')+'</b></button></section>'+
  segments([['구독 목록',tabList],['월별 지출','24-46']],tabList)+'<p class="caption">결제 예정일순</p>'+
- ([...upcoming,...Subscriptions.rows.filter(r=>r.status!==ACTIVE)].map(subsRow).join('')||muted('등록된 구독이 없어요.'))+
+ (upcoming.map(subsRow).join('')||muted('등록된 구독이 없어요.'))+
  button('구독 사용 분석 보기',usePage,'ice');
 }
 function picker(){
