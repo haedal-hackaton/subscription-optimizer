@@ -1,6 +1,7 @@
 package com.example.suboptimizer
 
 import java.math.BigDecimal
+import java.time.LocalDate
 
 internal enum class NetflixBundleTier(val label: String) {
     WITH_ADS("광고형 스탠다드"),
@@ -16,10 +17,19 @@ internal data class BundleOffer(
     val conditions: String,
     val sourceUrl: String,
     val availableAcrossCarriers: Boolean = false,
-    val netflixTierPricesWon: Map<NetflixBundleTier, Long> = emptyMap()
+    val netflixTierPricesWon: Map<NetflixBundleTier, Long> = emptyMap(),
+    val ktPrices: KtBundlePrices? = null,
+    val standaloneMonthlyWon: Long? = null,
+    val officialCheckedOn: LocalDate? = null
 ) {
     val isKtChoiceDouble: Boolean get() = id == KT_CHOICE_DOUBLE_OFFER_ID
 }
+
+internal data class KtBundlePrices(
+    val baseMonthlyWon: Long,
+    val youtubeUpgradeWon: Long,
+    val netflixUpgradesWon: Map<NetflixBundleTier, Long>
+)
 
 internal data class BundleRecommendation(
     val offer: BundleOffer,
@@ -28,7 +38,8 @@ internal data class BundleRecommendation(
 ) {
     fun ktPlanCostChange(plan: MobilePlan?): KtPlanCostChange? {
         if (!offer.isKtChoiceDouble || plan?.carrier != MobileCarrier.KT) return null
-        return ktChoiceDoubleCostChange(plan.ktComparisonPlan, plan.familyDiscount)
+        val prices = offer.ktPrices ?: return null
+        return ktChoiceDoubleCostChange(plan.ktComparisonPlan, plan.familyDiscount, prices.baseMonthlyWon)
     }
 
     fun monthlyComparison(
@@ -38,13 +49,10 @@ internal data class BundleRecommendation(
     ): BundleMonthlyComparison? {
         if (netflixTier == null || !youtubeIndividual || separateMonthlyWon == null) return null
         if (offer.isKtChoiceDouble) {
+            val prices = offer.ktPrices ?: return null
             val costChange = ktPlanCostChange(plan) ?: return null
-            val netflixUpgrade = when (netflixTier) {
-                NetflixBundleTier.WITH_ADS -> 0L
-                NetflixBundleTier.STANDARD -> 6_500L
-                NetflixBundleTier.PREMIUM -> 10_000L
-            }
-            val ottAddOns = 4_450L + netflixUpgrade
+            val netflixUpgrade = prices.netflixUpgradesWon[netflixTier] ?: return null
+            val ottAddOns = prices.youtubeUpgradeWon + netflixUpgrade
             val newCost = ottAddOns + costChange.baseIncreaseWon - costChange.familyDiscountIncreaseWon
             return BundleMonthlyComparison(ottAddOns, separateMonthlyWon - BigDecimal.valueOf(newCost), costChange)
         }
@@ -65,7 +73,7 @@ private const val KT_CHOICE_DOUBLE_OFFER_ID = "kt_choice_double_youtube_netflix"
 private val netflixAndYouTube = setOf(CatalogService.NETFLIX, CatalogService.YOUTUBE_PREMIUM)
 private val sktNetflixPlanUrl = "https://m.tworld.co.kr/product/callplan?prod_id=NA00009808"
 
-private val bundleOffers = listOf(
+internal val bundledBundleOffers = listOf(
     BundleOffer(
         id = "uplus_double_streaming",
         provider = MobileCarrier.LGU,
@@ -86,9 +94,16 @@ private val bundleOffers = listOf(
         provider = MobileCarrier.KT,
         title = "초이스 더블 유튜브 프리미엄 + 넷플릭스",
         services = netflixAndYouTube,
-        conditions = "유튜브 Premium Lite와 넷플릭스 광고형 스탠다드가 기본이에요. 유튜브 Premium은 " +
-            "월 4,450원 추가이고 넷플릭스 상위 등급에도 추가 요금이 있어요.",
-        sourceUrl = "https://m.product.kt.com/static/prodetail/1702/mobile/m_htmlUploadType_20260803111045.html"
+        conditions = "유튜브 Premium Lite와 넷플릭스 광고형 스탠다드가 기본이에요. " +
+            "유튜브 Premium과 넷플릭스 상위 등급은 추가 요금이 있어요.",
+        sourceUrl = "https://m.product.kt.com/mDic/productDetail.do?ItemCode=1702",
+        ktPrices = KtBundlePrices(
+            120_000L, 4_450L, mapOf(
+                NetflixBundleTier.WITH_ADS to 0L,
+                NetflixBundleTier.STANDARD to 6_500L,
+                NetflixBundleTier.PREMIUM to 10_000L
+            )
+        )
     ),
     BundleOffer(
         id = "skt_netflix_youtube",
@@ -113,7 +128,8 @@ private val bundleOffers = listOf(
 internal fun bundleRecommendations(
     subscriptions: List<Subscription>,
     carrier: MobileCarrier,
-    usageSnapshot: UsageSnapshot?
+    usageSnapshot: UsageSnapshot?,
+    offers: List<BundleOffer> = bundledBundleOffers
 ): List<BundleRecommendation> {
     val registered = subscriptions.mapNotNull { subscription ->
         val service = if (subscription.catalogServiceId != null) {
@@ -124,6 +140,7 @@ internal fun bundleRecommendations(
                 "netflix", "넷플릭스" -> CatalogService.NETFLIX
                 "youtube premium", "유튜브 프리미엄" -> CatalogService.YOUTUBE_PREMIUM
                 "tving", "티빙" -> CatalogService.TVING
+                "밀리의서재", "밀리의 서재" -> CatalogService.MILLIE
                 else -> null
             }
         }
@@ -137,7 +154,7 @@ internal fun bundleRecommendations(
         dayCount.takeIf { it > 0 }?.let { service to it }
     }.toMap()
 
-    return bundleOffers.asSequence()
+    return offers.asSequence()
         .filter { (it.availableAcrossCarriers || it.provider == carrier) && registered.keys.containsAll(it.services) }
         .map { offer ->
             val uniqueRecords = offer.services.mapNotNull { registered.getValue(it).singleOrNull() }

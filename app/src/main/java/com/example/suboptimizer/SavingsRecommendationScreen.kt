@@ -33,8 +33,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import java.io.IOException
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 
 private val recommendationMedals = listOf("🥇", "🥈", "🥉")
 
@@ -59,11 +61,20 @@ internal fun SavingsRecommendationScreen(
         }
     }
     val plan = planResult?.getOrNull()
+    val sources = remember(plan?.carrier) { plan?.carrier?.let(::bundleSourcesFor).orEmpty() }
+    var offerLoadAttempt by remember { mutableIntStateOf(0) }
+    val officialCatalog by produceState<OfficialBundleCatalog?>(null, sources, offerLoadAttempt) {
+        value = null
+        if (sources.isNotEmpty()) value = refreshOfficialBundleCatalog(sources)
+    }
+    val offers = remember(sources, officialCatalog) {
+        officialCatalog?.offers ?: sources.flatMap { it.fallbackOffers }
+    }
     val records = (subscriptions as? SavedSubscriptions.Loaded)?.records
     val usageSnapshot = (usageState as? UsageQueryState.Available)?.snapshot
-    val recommendations = remember(records, plan, usageSnapshot) {
+    val recommendations = remember(records, plan, usageSnapshot, offers) {
         if (records == null || plan == null) emptyList()
-        else bundleRecommendations(records, plan.carrier, usageSnapshot).take(recommendationMedals.size)
+        else bundleRecommendations(records, plan.carrier, usageSnapshot, offers).take(recommendationMedals.size)
     }
 
     LazyColumn(
@@ -107,6 +118,16 @@ internal fun SavingsRecommendationScreen(
                     is UsageQueryState.Available -> null
                 }
                 usageMessage?.let { Text(it, color = colors.muted, style = MaterialTheme.typography.bodySmall) }
+                if (plan != null) {
+                    if (officialCatalog == null) {
+                        Text("공식 상품 정보를 확인 중이에요.", color = colors.muted)
+                    } else {
+                        if (officialCatalog?.unavailableSources?.isNotEmpty() == true) {
+                            Text("일부 공식 상품 정보를 확인하지 못했어요.", color = colors.muted)
+                        }
+                        TextButton(onClick = { offerLoadAttempt++ }) { Text("공식 상품 새로고침") }
+                    }
+                }
             }
         }
         when (subscriptions) {
@@ -117,11 +138,15 @@ internal fun SavingsRecommendationScreen(
                     TextButton(onClick = onRetrySubscriptions) { Text("다시 불러오기") }
                 }
             }
-            is SavedSubscriptions.Loaded -> if (plan != null && recommendations.isEmpty()) {
+            is SavedSubscriptions.Loaded -> if (plan != null && officialCatalog != null && recommendations.isEmpty()) {
                 item {
                     DashboardCard {
-                        Text("현재 상품 목록에 등록한 구독과 일치하는 조합이 없어요.", color = colors.muted)
-                        Text("넷플릭스·유튜브 프리미엄과 SKT의 넷플릭스·티빙 조합을 비교할 수 있어요.")
+                        Text(
+                            if (officialCatalog?.unavailableSources?.isEmpty() == true)
+                                "현재 상품 목록에 등록한 구독과 일치하는 조합이 없어요."
+                            else "확인할 수 있었던 상품 중 일치하는 조합이 없어요.",
+                            color = colors.muted
+                        )
                     }
                 }
             }
@@ -169,9 +194,10 @@ private fun BundleRecommendationCard(
             Text(offer.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         }
         Text(offer.services.joinToString(" + ") { it.displayName })
-        offer.netflixTierPricesWon.values.minOrNull()?.let { minimum ->
-            Text("공식 일반가 월 ${currency.format(minimum)}원부터", color = colors.muted)
+        offer.netflixTierPricesWon.values.minOrNull()?.let {
+            Text("공식 일반가 월 ${currency.format(it)}원부터", color = colors.muted)
         }
+        offer.standaloneMonthlyWon?.let { Text("공식 구독료 월 ${currency.format(it)}원", color = colors.muted) }
         for (service in offer.services) {
             val days = recommendation.observedDays[service]
             Text(
@@ -182,11 +208,15 @@ private fun BundleRecommendationCard(
         }
         Text(offer.conditions, color = colors.muted, style = MaterialTheme.typography.bodySmall)
         recommendation.separateMonthlyWon?.let {
-            Text("등록한 두 구독 월평균 · ${currency.format(it)}원", style = MaterialTheme.typography.titleMedium)
+            Text("등록한 구독 월평균 · ${currency.format(it)}원", style = MaterialTheme.typography.titleMedium)
         }
         when {
+            offer.officialCheckedOn == null ->
+                Text("최신 가격과 가입 조건은 공식 안내에서 확인해 주세요.", color = colors.muted)
             recommendation.separateMonthlyWon == null ->
                 Text("같은 서비스가 여러 건 등록되어 있어 결제액 확인이 필요해요.", color = colors.muted)
+            offer.standaloneMonthlyWon != null ->
+                MillieMonthlyComparison(offer.standaloneMonthlyWon, recommendation.separateMonthlyWon, currency)
             offer.netflixTierPricesWon.isNotEmpty() || recommendation.ktPlanCostChange(plan) != null ->
                 BundleMonthlyComparisonFields(recommendation, plan, currency)
             offer.isKtChoiceDouble -> Text(
@@ -200,7 +230,28 @@ private fun BundleRecommendationCard(
             )
         }
         TextButton(onClick = onOpenSource) { Text("공식 상품 안내 ›") }
-        Text("공식 안내 확인일 $BUNDLE_CATALOG_CHECKED_ON", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+        val sourceDate = offer.officialCheckedOn?.let { "공식 안내 조회일 $it" }
+            ?: "기본 상품 안내 확인일 $BUNDLE_CATALOG_CHECKED_ON"
+        Text(sourceDate, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun MillieMonthlyComparison(price: Long, registered: BigDecimal, currency: NumberFormat) {
+    var confirmed by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = confirmed,
+            role = Role.Checkbox,
+            onValueChange = { confirmed = it }
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = confirmed, onCheckedChange = null)
+        Text("대상 KT 요금제를 이용하고 같은 전자책 이용권을 별도로 결제 중이에요.")
+    }
+    if (confirmed) {
+        BundleMonthlyDifference(registered - BigDecimal.valueOf(price), currency)
     }
 }
 
@@ -241,23 +292,17 @@ private fun BundleMonthlyComparisonFields(
         } else {
             Text("같은 OTT 등급을 유지할 때 추가 월 ${currency.format(comparison.bundleMonthlyWon)}원", color = colors.muted)
             if (planChange.baseIncreaseWon != 0L) {
-                Text("휴대폰 기본요금 월 ${currency.format(planChange.baseIncreaseWon)}원 증가", color = colors.muted)
-                if (planChange.familyDiscountIncreaseWon > 0L) {
-                    Text("가족 결합 할인 월 ${currency.format(planChange.familyDiscountIncreaseWon)}원 증가", color = colors.muted)
+                val feeDirection = if (planChange.baseIncreaseWon > 0L) "증가" else "감소"
+                Text("휴대폰 기본요금 월 ${currency.format(abs(planChange.baseIncreaseWon))}원 $feeDirection", color = colors.muted)
+                if (planChange.familyDiscountIncreaseWon != 0L) {
+                    val discountDirection = if (planChange.familyDiscountIncreaseWon > 0) "증가" else "감소"
+                    Text("가족 결합 할인 월 ${currency.format(abs(planChange.familyDiscountIncreaseWon))}원 $discountDirection", color = colors.muted)
                 } else {
                     Text("가족 결합 할인 변동 없음", color = colors.muted)
                 }
             }
         }
-        val difference = comparison.differenceWon
-        Text(
-            when (difference.signum()) {
-                1 -> "예상 월 절감 ${currency.format(difference)}원"
-                -1 -> "변경하면 월 ${currency.format(difference.abs())}원 더 들어요."
-                else -> "등록한 구독 합계와 월 비용이 같아요."
-            },
-            style = MaterialTheme.typography.titleLarge
-        )
+        BundleMonthlyDifference(comparison.differenceWon, currency)
         Text(
             when {
                 planChange == null -> "기존 통신사와 결합을 유지하고 유독 12개월 약정을 이용하는 경우예요."
@@ -268,4 +313,16 @@ private fun BundleMonthlyComparisonFields(
             color = colors.muted
         )
     }
+}
+
+@Composable
+private fun BundleMonthlyDifference(difference: BigDecimal, currency: NumberFormat) {
+    Text(
+        when (difference.signum()) {
+            1 -> "예상 월 절감 ${currency.format(difference)}원"
+            -1 -> "변경하면 월 ${currency.format(difference.abs())}원 더 들어요."
+            else -> "등록한 구독 합계와 월 비용이 같아요."
+        },
+        style = MaterialTheme.typography.titleLarge
+    )
 }

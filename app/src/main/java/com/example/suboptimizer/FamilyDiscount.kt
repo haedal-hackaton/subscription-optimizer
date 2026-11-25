@@ -121,11 +121,12 @@ internal data class KtPlanCostChange(val baseIncreaseWon: Long, val familyDiscou
 
 internal fun ktChoiceDoubleCostChange(
     currentPlan: KtComparisonPlan?,
-    familyDiscount: FamilyDiscountSelection
+    familyDiscount: FamilyDiscountSelection,
+    choiceDoubleMonthlyWon: Long = KtComparisonPlan.CHOICE_DOUBLE.monthlyWon
 ): KtPlanCostChange? {
     val current = currentPlan ?: return null
     if (current == KtComparisonPlan.CHOICE_DOUBLE) return KtPlanCostChange(0L, 0L)
-    val baseIncrease = KtComparisonPlan.CHOICE_DOUBLE.monthlyWon - current.monthlyWon
+    val baseIncrease = choiceDoubleMonthlyWon - current.monthlyWon
     if (familyDiscount.bundle == FamilyBundle.NONE) return KtPlanCostChange(baseIncrease, 0L)
     if (familyDiscount.bundle != FamilyBundle.KT_TOTAL) return null
     val activeBand = familyDiscount.ktTotal ?: return null
