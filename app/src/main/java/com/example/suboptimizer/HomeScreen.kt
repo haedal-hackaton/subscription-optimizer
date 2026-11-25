@@ -5,11 +5,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -118,12 +120,18 @@ internal fun HomeScreen(
     onSettings: () -> Unit,
     onSubscriptions: () -> Unit,
     onAnalysis: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    discovery: SubscriptionDiscoverySnapshot?,
+    discoveryWriting: Boolean,
+    onRegisterDiscovery: (DetectedSubscriptionCharge) -> Unit,
+    onDismissDiscovery: (DetectedSubscriptionCharge) -> Unit
 ) {
     val colors = dashboardColors()
     val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
     val walletTrigger = remember { WalletTapTrigger() }
     var showWallet by remember { mutableStateOf(false) }
+    var discoveryClock by remember(today, discovery) { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { discoveryClock = System.currentTimeMillis() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         walletTrigger.reset()
         showWallet = false
@@ -215,6 +223,15 @@ internal fun HomeScreen(
                             )
                         }
                     }
+                }
+                items(discovery?.available(subscriptions, discoveryClock).orEmpty(), key = { "discovery_${it.payment.service.id}" }) { charge ->
+                    SubscriptionDiscoveryHomeCard(
+                        charge = charge,
+                        formattedAmount = money.format(charge.payment.amountWon),
+                        writing = discoveryWriting,
+                        onRegister = { onRegisterDiscovery(charge) },
+                        onDismiss = { onDismissDiscovery(charge) }
+                    )
                 }
                 if (coupangDecline != null &&
                     subscriptions.any { it.catalogServiceId == CatalogService.COUPANG_WOW.id }

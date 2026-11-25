@@ -72,12 +72,20 @@ class SubscriptionStore internal constructor(
             .distinctUntilChanged()
             .map(::decode)
 
-    suspend fun add(subscription: Subscription): Unit = subscriptionMutationMutex.withLock {
+    suspend fun add(subscription: Subscription) = add(subscription, onlyIfUnregistered = null)
+
+    internal suspend fun add(
+        subscription: Subscription,
+        onlyIfUnregistered: CatalogService?
+    ): Unit = subscriptionMutationMutex.withLock {
         dataStore.edit { preferences ->
             val current = decode(preferences[subscriptionsKey])
 
             require(current.none { it.id == subscription.id }) {
                 "이미 저장된 구독입니다."
+            }
+            require(onlyIfUnregistered?.isRegisteredIn(current) != true) {
+                "이미 등록된 서비스입니다."
             }
 
             preferences[subscriptionsKey] =

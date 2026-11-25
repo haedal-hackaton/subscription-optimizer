@@ -42,21 +42,29 @@ internal fun SubscriptionScreen(
     listState: LazyListState,
     store: SubscriptionStore,
     savedSubscriptions: SavedSubscriptions,
-    onRetrySubscriptions: () -> Unit
+    onRetrySubscriptions: () -> Unit,
+    initialDiscovery: DetectedSubscriptionCharge? = null,
+    onDiscoveryRegistered: (DetectedSubscriptionCharge) -> Unit = {}
 ) {
     val colors = dashboardColors()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by rememberSaveable {
-        mutableStateOf(if (initiallyShowRegistration) SubscriptionPage.SERVICE_PICKER else SubscriptionPage.LIST)
+        mutableStateOf(when {
+            initialDiscovery != null -> SubscriptionPage.FORM
+            initiallyShowRegistration -> SubscriptionPage.SERVICE_PICKER
+            else -> SubscriptionPage.LIST
+        })
     }
-    var registrationOpenedFromHome by rememberSaveable { mutableStateOf(initiallyShowRegistration) }
+    var registrationOpenedFromHome by rememberSaveable { mutableStateOf(initiallyShowRegistration || initialDiscovery != null) }
+    var fromDiscovery by rememberSaveable { mutableStateOf(initialDiscovery != null) }
+    val discovery = initialDiscovery.takeIf { fromDiscovery }
     var pickerOpenedFromForm by rememberSaveable { mutableStateOf(false) }
     var serviceName by rememberSaveable { mutableStateOf("") }
-    var selectedServiceId by rememberSaveable { mutableStateOf<String?>(null) }
-    var amountText by rememberSaveable { mutableStateOf("") }
+    var selectedServiceId by rememberSaveable { mutableStateOf(initialDiscovery?.payment?.service?.id) }
+    var amountText by rememberSaveable { mutableStateOf(initialDiscovery?.payment?.amountWon?.toString().orEmpty()) }
     var dateText by rememberSaveable { mutableStateOf("") }
-    var cycle by rememberSaveable { mutableStateOf(BillingCycle.MONTHLY) }
+    var cycle by rememberSaveable { mutableStateOf(BillingCycle.MONTHLY.takeIf { initialDiscovery == null }) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var appMenuExpanded by remember { mutableStateOf(false) }
@@ -80,6 +88,7 @@ internal fun SubscriptionScreen(
 
     fun resetForm() {
         editingId = null
+        fromDiscovery = false
         selectedServiceId = null
         pickerOpenedFromForm = false
         selectedPackage = null
@@ -102,10 +111,22 @@ internal fun SubscriptionScreen(
         show(SubscriptionPage.LIST)
     }
 
+    fun selectService(serviceId: String?) {
+        if (fromDiscovery && selectedServiceId != serviceId) {
+            fromDiscovery = false
+            amountText = ""
+            cycle = BillingCycle.MONTHLY
+        }
+        selectedServiceId = serviceId
+        message = null
+        show(SubscriptionPage.FORM)
+    }
+
     fun backFromEntry() {
         when {
             page == SubscriptionPage.SERVICE_PICKER && pickerOpenedFromForm -> show(SubscriptionPage.FORM)
             page == SubscriptionPage.SERVICE_PICKER && registrationOpenedFromHome -> onBack()
+            page == SubscriptionPage.FORM && fromDiscovery -> onBack()
             page == SubscriptionPage.FORM && editingId == null -> {
                 pickerOpenedFromForm = false
                 show(SubscriptionPage.SERVICE_PICKER)
@@ -197,6 +218,13 @@ internal fun SubscriptionScreen(
 
     fun LazyListScope.registrationForm() {
         item {
+            if (discovery != null) {
+                Text(
+                    "결제 알림에서 가져온 서비스와 금액이에요. 결제 주기와 다음 결제일을 확인해 주세요.",
+                    color = colors.muted,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -267,10 +295,10 @@ internal fun SubscriptionScreen(
                     },
                     label = {
                         Text(
-                            if (cycle == BillingCycle.MONTHLY) {
-                                "월 결제액 (원)"
-                            } else {
-                                "연 결제액 (원)"
+                            when (cycle) {
+                                BillingCycle.MONTHLY -> "월 결제액 (원)"
+                                BillingCycle.YEARLY -> "연 결제액 (원)"
+                                null -> "결제액 (원)"
                             }
                         )
                     },
@@ -353,6 +381,7 @@ internal fun SubscriptionScreen(
                 onClick = {
                     val name = selectedService?.displayName ?: serviceName.trim()
                     val amount = amountText.trim().toLongOrNull()
+                    val billingCycle = cycle
                     val date = try {
                         LocalDate.parse(dateText.trim())
                     } catch (_: DateTimeParseException) {
@@ -369,6 +398,10 @@ internal fun SubscriptionScreen(
                                 "결제 금액에 0보다 큰 정수를 입력해 주세요."
                         }
 
+                        billingCycle == null -> {
+                            message = "결제 주기를 선택해 주세요."
+                        }
+
                         date == null -> {
                             message =
                                 "올바른 날짜를 YYYY-MM-DD 형식으로 입력해 주세요."
@@ -380,7 +413,7 @@ internal fun SubscriptionScreen(
                             val subscription = Subscription(
                                 serviceName = name,
                                 amountWon = amount,
-                                billingCycle = cycle,
+                                billingCycle = billingCycle,
                                 nextPaymentDate = date,
                                 id = editingId
                                     ?: UUID.randomUUID().toString(),
@@ -397,7 +430,8 @@ internal fun SubscriptionScreen(
                                     if (isEditing) {
                                         store.update(subscription)
                                     } else {
-                                        store.add(subscription)
+                                        store.add(subscription, onlyIfUnregistered = discovery?.payment?.service)
+                                        discovery?.let(onDiscoveryRegistered)
                                     }
 
                                     checkRegisteredPaymentReminders(context)
@@ -495,11 +529,7 @@ internal fun SubscriptionScreen(
                             RegistrationServiceCard(
                                 service = service,
                                 selected = selectedServiceId == service.id,
-                                onClick = {
-                                    selectedServiceId = service.id
-                                    message = null
-                                    show(SubscriptionPage.FORM)
-                                },
+                                onClick = { selectService(service.id) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -509,11 +539,7 @@ internal fun SubscriptionScreen(
                 item {
                     SubscriptionActionRow(
                         title = "기타 서비스",
-                        onClick = {
-                            selectedServiceId = null
-                            message = null
-                            show(SubscriptionPage.FORM)
-                        },
+                        onClick = { selectService(null) },
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }

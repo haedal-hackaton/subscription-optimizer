@@ -26,14 +26,15 @@ class CoupangNotificationListener : NotificationListenerService() {
         CatalogService.playbackServices.map { PlaybackMonitor(this, scope, it) }
     }
     private val naverRewards by lazy { NaverRewardStore(applicationContext) }
+    private val subscriptionDiscovery by lazy { SubscriptionDiscoveryStore(applicationContext) }
     private val subscriptions by lazy { SubscriptionStore(applicationContext) }
     private var generation = 0
     private var initialization: Job? = null
-    private var naverConnectedAt: Long? = null
+    private var listenerConnectedAt: Long? = null
 
     override fun onListenerConnected() {
         listenerConnection.value = true
-        naverConnectedAt = System.currentTimeMillis()
+        listenerConnectedAt = System.currentTimeMillis()
         initializeObservation()
         playbackMonitors.forEach(PlaybackMonitor::start)
     }
@@ -56,7 +57,7 @@ class CoupangNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         ++generation
         listenerConnection.value = false
-        naverConnectedAt = null
+        listenerConnectedAt = null
         connection.value = false
         playbackMonitors.forEach(PlaybackMonitor::stop)
         scope.launch {
@@ -74,6 +75,7 @@ class CoupangNotificationListener : NotificationListenerService() {
         when (sbn.packageName) {
             COUPANG_SHOPPING_PACKAGE -> observeCoupang(sbn)
             in NAVER_REWARD_PACKAGES -> observeNaver(sbn)
+            in subscriptionPaymentSources -> observeSubscriptionPayment(sbn)
         }
     }
 
@@ -102,7 +104,7 @@ class CoupangNotificationListener : NotificationListenerService() {
     }
 
     private fun observeNaver(sbn: StatusBarNotification) {
-        val connectedAt = naverConnectedAt ?: return
+        val connectedAt = listenerConnectedAt ?: return
         if (sbn.postTime < connectedAt) return
         scope.launch {
             try {
@@ -116,16 +118,40 @@ class CoupangNotificationListener : NotificationListenerService() {
                     extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
                     extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
                 ) ?: return@launch
-                if (naverConnectedAt == connectedAt) naverRewards.record(notice, sbn.postTime)
+                if (listenerConnectedAt == connectedAt) naverRewards.record(notice, sbn.postTime)
             } catch (_: IOException) {
                 // The next notification can retry after the local store becomes available.
             }
         }
     }
 
+    private fun observeSubscriptionPayment(sbn: StatusBarNotification) {
+        val connectedAt = listenerConnectedAt ?: return
+        if (sbn.postTime < connectedAt) return
+        scope.launch {
+            try {
+                val enabledSince = subscriptionDiscovery.snapshot.first().enabledSince ?: return@launch
+                if (sbn.postTime < enabledSince || listenerConnectedAt != connectedAt) return@launch
+                val extras = sbn.notification.extras ?: return@launch
+                val payment = parseSubscriptionPayment(
+                    sbn.packageName,
+                    extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+                    extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+                    extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+                ) ?: return@launch
+                if (payment.service.isRegisteredIn(subscriptions.subscriptions.first())) return@launch
+                if (listenerConnectedAt == connectedAt && hasNotificationListenerAccess(this@CoupangNotificationListener)) {
+                    subscriptionDiscovery.record(payment, sbn.postTime)
+                }
+            } catch (_: IOException) {
+                // The next matching notification can retry when the local stores become available.
+            }
+        }
+    }
+
     override fun onDestroy() {
         listenerConnection.value = false
-        naverConnectedAt = null
+        listenerConnectedAt = null
         connection.value = false
         playbackMonitors.forEach(PlaybackMonitor::stop)
         scope.cancel()

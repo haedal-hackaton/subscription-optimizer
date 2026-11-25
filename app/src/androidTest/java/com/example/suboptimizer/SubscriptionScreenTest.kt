@@ -3,6 +3,7 @@ package com.example.suboptimizer
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -73,6 +74,25 @@ class SubscriptionScreenTest {
     }
 
     @Test
+    fun discoveredChargePrefillsServiceAndAmountAndRequiresBillingDetails() {
+        showScreen(
+            emptyList(),
+            initialDiscovery = DetectedSubscriptionCharge(
+                DetectedSubscriptionPayment(CatalogService.NETFLIX, 17_000), 1L
+            )
+        )
+
+        compose.onNodeWithText("Netflix").assertIsDisplayed()
+        compose.onNodeWithText("17000").assertExists()
+        compose.onNodeWithText("월간").assertIsNotSelected()
+        compose.onNodeWithText("연간").assertIsNotSelected()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("저장"))
+        compose.onNodeWithText("저장").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("결제 주기를 선택해 주세요."))
+        compose.onNodeWithText("결제 주기를 선택해 주세요.").assertIsDisplayed()
+    }
+
+    @Test
     fun serviceSelectionCanOpenTheCustomEntryForm() {
         showScreen(emptyList())
         compose.onNodeWithText("+ 구독 추가").performClick()
@@ -108,6 +128,7 @@ class SubscriptionScreenTest {
         records: List<Subscription>,
         initiallyShowRegistration: Boolean = false,
         onBack: () -> Unit = {},
+        initialDiscovery: DetectedSubscriptionCharge? = null,
         onOpenDetail: (String) -> Unit = {}
     ) {
         compose.setContent {
@@ -122,7 +143,8 @@ class SubscriptionScreenTest {
                     listState = rememberLazyListState(),
                     store = SubscriptionStore(LocalContext.current),
                     savedSubscriptions = SavedSubscriptions.Loaded(records),
-                    onRetrySubscriptions = {}
+                    onRetrySubscriptions = {},
+                    initialDiscovery = initialDiscovery
                 )
             }
         }

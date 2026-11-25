@@ -14,11 +14,34 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SubscriptionCatalogStoreTest {
+    @Test
+    fun discoveredRegistrationRejectsAnExistingManualEntry() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("subscription-discovery", ".preferences_pb", context.cacheDir)
+        val job = Job()
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+            val store = SubscriptionStore(dataStore)
+            val manual = Subscription("넷플릭스", 17000, BillingCycle.MONTHLY, LocalDate.of(2027, 1, 1))
+            store.add(manual)
+            val discovered = manual.copy(id = "discovered", serviceName = "Netflix", catalogServiceId = CatalogService.NETFLIX.id)
+            assertTrue(runCatching { store.add(discovered, onlyIfUnregistered = CatalogService.NETFLIX) }.isFailure)
+            assertEquals(listOf(manual), store.subscriptions.first())
+            store.add(discovered)
+            assertEquals(listOf(manual, discovered), store.subscriptions.first())
+        } finally {
+            job.cancelAndJoin()
+            file.delete()
+        }
+        Unit
+    }
+
     @Test
     fun preservesLegacyCustomEntriesAndRestoresSelectedCatalogId() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

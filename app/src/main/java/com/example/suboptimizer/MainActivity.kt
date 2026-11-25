@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private var coupangSettingsMessage by mutableStateOf<String?>(null)
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
+    private val subscriptionDiscoveryStore by lazy { SubscriptionDiscoveryStore(applicationContext) }
+    private var discoveryWriting by mutableStateOf(false)
     private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
     private val spotifyPlaybackStore by lazy { PlaybackStore(applicationContext, CatalogService.SPOTIFY) }
     private val myBoxStore by lazy { MyBoxStore(applicationContext) }
@@ -88,6 +90,9 @@ class MainActivity : ComponentActivity() {
             SubOptimizerTheme {
                 var page by rememberSaveable { mutableStateOf(DashboardPage.HOME) }
                 var openRegistration by rememberSaveable { mutableStateOf(false) }
+                var initialDiscovery by rememberSaveable(stateSaver = discoveryChargeSaver) {
+                    mutableStateOf<DetectedSubscriptionCharge?>(null)
+                }
                 var detailSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
                 var detailBackPage by rememberSaveable { mutableStateOf(DashboardPage.SUBSCRIPTIONS) }
                 var mobilePlanBackPage by rememberSaveable { mutableStateOf(DashboardPage.SETTINGS) }
@@ -145,6 +150,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val coupangConnected by CoupangNotificationListener.connected.collectAsState()
+                var discoveryLoadFailed by remember { mutableStateOf(false) }
+                val discovery by produceState<SubscriptionDiscoverySnapshot?>(null) {
+                    try {
+                        subscriptionDiscoveryStore.snapshot.collect { value = it }
+                    } catch (_: IOException) {
+                        value = null
+                        discoveryLoadFailed = true
+                    }
+                }
                 val coupangMonitoring = CoupangMonitoring(coupangSnapshot, notificationAccessGranted, coupangConnected, today, zone)
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
@@ -215,6 +229,7 @@ class MainActivity : ComponentActivity() {
                             DashboardNavigation(page, enabled = !subscriptionWriteInProgress) { target ->
                                 if (!subscriptionWriteInProgress && page != target) {
                                     openRegistration = false
+                                    initialDiscovery = null
                                     if (target == DashboardPage.SUBSCRIPTIONS) subscriptionListState.requestScrollToItem(0)
                                     page = target
                                 }
@@ -244,7 +259,16 @@ class MainActivity : ComponentActivity() {
                                     page = DashboardPage.SUBSCRIPTIONS
                                 },
                                 onAnalysis = { page = DashboardPage.ANALYSIS },
-                                onRetry = { loadAttempt++ }
+                                onRetry = { loadAttempt++ },
+                                discovery = discovery,
+                                discoveryWriting = discoveryWriting,
+                                onRegisterDiscovery = { charge ->
+                                    initialDiscovery = charge
+                                    openRegistration = true
+                                    subscriptionListState.requestScrollToItem(0)
+                                    page = DashboardPage.SUBSCRIPTIONS
+                                },
+                                onDismissDiscovery = ::dismissDiscoveryCharge
                             )
                             DashboardPage.SUBSCRIPTIONS -> {
                                 val id = detailSubscriptionId
@@ -252,17 +276,23 @@ class MainActivity : ComponentActivity() {
                                     SubscriptionScreen(
                                         onBack = {
                                             openRegistration = false
+                                            initialDiscovery = null
                                             page = DashboardPage.HOME
                                         },
                                         onOpenDetail = { openDetail(it, DashboardPage.SUBSCRIPTIONS) },
                                         initiallyShowRegistration = openRegistration,
-                                        onRegistrationVisibilityChanged = { openRegistration = it },
+                                        onRegistrationVisibilityChanged = { visible ->
+                                            openRegistration = visible
+                                            if (!visible) initialDiscovery = null
+                                        },
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         today = today,
                                         listState = subscriptionListState,
                                         store = store,
                                         savedSubscriptions = subscriptions,
-                                        onRetrySubscriptions = { loadAttempt++ }
+                                        onRetrySubscriptions = { loadAttempt++ },
+                                        initialDiscovery = initialDiscovery,
+                                        onDiscoveryRegistered = ::dismissDiscoveryCharge
                                     )
                                 } else {
                                     SubscriptionDetailScreen(
@@ -324,6 +354,8 @@ class MainActivity : ComponentActivity() {
                             )
                             DashboardPage.SETTINGS -> SettingsScreen(
                                 coupangMonitoring = coupangMonitoring,
+                                discovery = discovery,
+                                discoveryLoadFailed = discoveryLoadFailed,
                                 onBack = { page = DashboardPage.HOME },
                                 onOpenMobilePlan = {
                                     mobilePlanBackPage = DashboardPage.SETTINGS
@@ -343,10 +375,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SettingsScreen(
         coupangMonitoring: CoupangMonitoring,
+        discovery: SubscriptionDiscoverySnapshot?,
+        discoveryLoadFailed: Boolean,
         onBack: () -> Unit,
         onOpenMobilePlan: () -> Unit
     ) {
         val colors = dashboardColors()
+        val listenerActive by CoupangNotificationListener.listenerActive.collectAsState()
         val hasMyBoxData by produceState(false) {
             try {
                 myBoxStore.storage.collect { value = it.connected || it.manual != null }
@@ -383,6 +418,19 @@ class MainActivity : ComponentActivity() {
                         DashboardIcon(DashboardGlyph.ARROW, colors.accent)
                     }
                 }
+            }
+            item {
+                SubscriptionDiscoverySettingsCard(
+                    snapshot = discovery,
+                    loadFailed = discoveryLoadFailed,
+                    hasAccess = notificationAccessGranted,
+                    listenerActive = listenerActive,
+                    writing = discoveryWriting,
+                    onSetEnabled = { enabled ->
+                        updateDiscovery { subscriptionDiscoveryStore.setEnabled(enabled) }
+                    },
+                    onOpenAccess = ::openNotificationAccessFromDetail
+                )
             }
             item {
                 CoupangOrderSettingsCard(
@@ -474,6 +522,23 @@ class MainActivity : ComponentActivity() {
         System.currentTimeMillis().takeIf {
             hasNotificationListenerAccess(this) && CoupangNotificationListener.isBound
         }
+
+    private fun dismissDiscoveryCharge(charge: DetectedSubscriptionCharge) =
+        updateDiscovery { subscriptionDiscoveryStore.dismiss(charge) }
+
+    private fun updateDiscovery(update: suspend () -> Unit) {
+        if (discoveryWriting) return
+        discoveryWriting = true
+        lifecycleScope.launch {
+            try {
+                update()
+            } catch (_: IOException) {
+                Toast.makeText(this@MainActivity, "구독 결제 기록을 변경하지 못했어요.", Toast.LENGTH_SHORT).show()
+            } finally {
+                discoveryWriting = false
+            }
+        }
+    }
 
     private fun updateCoupangSettings(update: suspend () -> Unit) {
         if (savingCoupangSettings) return
