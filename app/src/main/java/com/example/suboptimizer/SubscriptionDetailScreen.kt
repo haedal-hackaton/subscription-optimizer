@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -116,8 +117,13 @@ internal fun SubscriptionDetailScreen(
                     if (showUsage) {
                         item {
                             LinkedUsageCard(
-                                subscription, usageState, subscription.appPackageName?.let(historyByPackage::get).orEmpty(),
-                                usageSettingsError, onRefreshUsage, onOpenUsageSettings
+                                subscription = subscription,
+                                usageState = usageState,
+                                history = subscription.appPackageName?.let(historyByPackage::get).orEmpty(),
+                                historyError = usageHistoryError,
+                                settingsError = usageSettingsError,
+                                onRefresh = onRefreshUsage,
+                                onOpenSettings = onOpenUsageSettings
                             )
                         }
                     }
@@ -167,29 +173,48 @@ private fun LinkedUsageCard(
     subscription: Subscription,
     usageState: UsageQueryState,
     history: List<ObservedUsageDay>,
+    historyError: Boolean,
     settingsError: String?,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val colors = dashboardColors()
     DashboardCard {
-        Text("최근 7일 사용 기록", style = MaterialTheme.typography.titleLarge)
+        Text("앱 전면 사용 기록", style = MaterialTheme.typography.titleLarge)
         val packageName = subscription.appPackageName
         if (packageName.isNullOrBlank()) {
             Text("연결된 앱이 없어요.", color = colors.muted)
             Text("내 구독의 수정에서 사용 기록을 확인할 앱을 연결할 수 있어요.", color = colors.muted)
         } else {
+            var period by rememberSaveable(packageName) { mutableStateOf(UsagePeriod.WEEK) }
             val appName = CatalogService.forPackage(packageName)?.app?.displayName ?: packageName
             Text("연결 앱 · $appName", color = colors.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in UsagePeriod.entries) {
+                    FilterChip(
+                        selected = period == option,
+                        onClick = { period = option },
+                        label = { Text("${option.days}일") }
+                    )
+                }
+            }
             if (usageState is UsageQueryState.Available) {
                 val window = usageState.snapshot.window
+                val start = period.startDate(window.dates.last()).atStartOfDay(window.zone).toInstant()
                 Text(
-                    window.formatRange(window.startMillis),
+                    window.formatRange(start.toEpochMilli()),
                     color = colors.muted,
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (period == UsagePeriod.MONTH && historyError) {
+                    Text(
+                        "저장한 기록을 읽지 못해 지금 조회한 기록을 표시해요.",
+                        color = colors.urgent,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
-            LinkedAppUsage(packageName, usageState, history)
+            LinkedAppUsage(packageName, usageState, history, period)
             settingsError?.let { Text(it, color = colors.urgent) }
             when (usageState) {
                 UsageQueryState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())

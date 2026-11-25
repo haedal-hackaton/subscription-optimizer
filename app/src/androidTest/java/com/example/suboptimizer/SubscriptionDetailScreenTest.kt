@@ -63,6 +63,41 @@ class SubscriptionDetailScreenTest {
     }
 
     @Test
+    fun togglingToThirtyDaysIncludesArchivedUsageAndUpdatesTheDateRange() {
+        val today = LocalDate.of(2027, 1, 2)
+        val window = UsageWindow(Instant.parse("2027-01-02T12:00:00Z"), ZoneId.of("UTC"))
+        val subscription = Subscription(
+            "Netflix", 17_000, BillingCycle.MONTHLY, today.plusDays(5), appPackageName = "com.netflix.mediaclient"
+        )
+        val packageName = requireNotNull(subscription.appPackageName)
+        val archivedDate = today.minusDays(20)
+        val usage = UsageQueryState.Available(UsageSnapshot(
+            window, mapOf(packageName to listOf(0L, 0L, 0L, 0L, 0L, 0L, 120_000L)), emptyList()
+        ))
+        showDetail(
+            subscription.id, listOf(subscription), usage,
+            historyByPackage = mapOf(packageName to listOf(ObservedUsageDay(archivedDate, "UTC", 180_000L)))
+        )
+
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performScrollToNode(hasText("30일"))
+        compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertExists()
+        compose.onNodeWithText("30일").performClick()
+
+        compose.onNodeWithText("최근 30일 전면 사용 합계 (조회 기록 기준)").assertExists()
+        compose.onNodeWithText("2026-12-04 00:00:00\n~ 2027-01-02 12:00:00").assertExists()
+        compose.onNodeWithText("0시간 5분 0초").assertExists()
+        compose.onNodeWithText(archivedDate.toString()).assertDoesNotExist()
+        compose.onNodeWithText("일별 기록 보기").performClick()
+        compose.onNodeWithText(archivedDate.toString()).assertExists()
+
+        scroll.performScrollToNode(hasText("7일"))
+        compose.onNodeWithText("7일").performClick()
+        compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertExists()
+        compose.onNodeWithText("0시간 5분 0초").assertDoesNotExist()
+    }
+
+    @Test
     fun showsMissingAppAndProvidesBackNavigation() {
         val unlinked = Subscription("직접 등록", 1000, BillingCycle.MONTHLY, LocalDate.of(2027, 1, 15))
         var backClicked = false
@@ -172,6 +207,7 @@ class SubscriptionDetailScreenTest {
         records: List<Subscription>,
         usageState: UsageQueryState,
         testStore: SubscriptionStore? = null,
+        historyByPackage: Map<String, List<ObservedUsageDay>> = emptyMap(),
         onBack: () -> Unit = {}
     ) {
         compose.setContent {
@@ -182,6 +218,7 @@ class SubscriptionDetailScreenTest {
                     savedSubscriptions = SavedSubscriptions.Loaded(records),
                     usageState = usageState,
                     usageSettingsError = null,
+                    historyByPackage = historyByPackage,
                     onBack = onBack,
                     onWriteInProgressChanged = {},
                     onRefreshUsage = {},

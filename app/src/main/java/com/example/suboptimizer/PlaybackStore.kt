@@ -33,7 +33,7 @@ internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val 
     private val revisionKey = longPreferencesKey("${keyPrefix}revision")
     private val dailyKey = stringSetPreferencesKey("${keyPrefix}daily_millis")
     val historyPeriod = when (service) {
-        CatalogService.SPOTIFY, CatalogService.YOUTUBE_PREMIUM -> UsagePeriod.MONTH
+        CatalogService.SPOTIFY, CatalogService.YOUTUBE_PREMIUM, CatalogService.MILLIE -> UsagePeriod.MONTH
         else -> UsagePeriod.WEEK
     }
 

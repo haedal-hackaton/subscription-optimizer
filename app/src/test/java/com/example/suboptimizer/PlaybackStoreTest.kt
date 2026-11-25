@@ -116,17 +116,29 @@ class PlaybackStoreTest {
     }
 
     @Test
-    fun millieStillKeepsSevenDaysOfPlayback() = runBlocking {
-        val job = Job()
+    fun millieRestoresPlaybackAcrossThirtyDaysAndPrunesThePreviousDay() = runBlocking {
+        val firstJob = Job()
+        val reopenedJob = Job()
         try {
-            val millie = open(job, CatalogService.MILLIE)
+            val millie = open(firstJob, CatalogService.MILLIE)
+            val outsideWindow = today.minusDays(30)
+            val firstDay = today.minusDays(29)
+            val recentDay = today.minusDays(6)
             millie.setEnabled(true)
             val revision = millie.snapshot.first().settings.revision
-            millie.record(revision, mapOf(today.minusDays(7) to 15_000L), today.minusDays(7))
-            millie.record(revision, mapOf(today.minusDays(6) to 20_000L, today to 25_000L), today)
-            assertEquals(mapOf(today.minusDays(6) to 20_000L, today to 25_000L), millie.snapshot.first().dailyMillis)
+            millie.record(revision, mapOf(outsideWindow to 15_000L), outsideWindow)
+            millie.record(revision, mapOf(firstDay to 10_000L), firstDay)
+            millie.record(revision, mapOf(recentDay to 20_000L, today to 25_000L), today)
+            firstJob.cancelAndJoin()
+
+            val restored = open(reopenedJob, CatalogService.MILLIE).snapshot.first()
+            assertTrue(restored.settings.enabled)
+            assertEquals(mapOf(firstDay to 10_000L, recentDay to 20_000L, today to 25_000L), restored.dailyMillis)
+            assertEquals(45_000L, observedPlaybackPeriod(restored.dailyMillis, today, UsagePeriod.WEEK).totalMillis)
+            assertEquals(55_000L, observedPlaybackPeriod(restored.dailyMillis, today, UsagePeriod.MONTH).totalMillis)
         } finally {
-            job.cancelAndJoin()
+            firstJob.cancelAndJoin()
+            reopenedJob.cancelAndJoin()
         }
     }
 
