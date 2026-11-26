@@ -91,7 +91,8 @@ private fun normalizedServiceName(value: String): String =
 internal data class DetectedSubscriptionCharge(
     val payment: DetectedSubscriptionPayment,
     val observedAtMillis: Long,
-    val dismissed: Boolean = false
+    val dismissed: Boolean = false,
+    val snoozedUntilMillis: Long? = null
 ) {
     val expiresAtMillis: Long get() = observedAtMillis + TimeUnit.DAYS.toMillis(30)
 }
@@ -104,6 +105,7 @@ internal data class SubscriptionDiscoverySnapshot(
         if (enabledSince == null) return emptyList()
         return charges.filter { charge ->
             !charge.dismissed && nowMillis in charge.observedAtMillis until charge.expiresAtMillis &&
+                (charge.snoozedUntilMillis == null || nowMillis >= charge.snoozedUntilMillis) &&
                 !charge.payment.service.isRegisteredIn(subscriptions)
         }.sortedByDescending { it.observedAtMillis }
     }
@@ -151,26 +153,40 @@ internal class SubscriptionDiscoveryStore(private val dataStore: DataStore<Prefe
         }
     }
 
-    suspend fun dismiss(charge: DetectedSubscriptionCharge) {
+    suspend fun dismiss(charge: DetectedSubscriptionCharge) =
+        updateCharge(charge) { it.copy(dismissed = true, snoozedUntilMillis = null) }
+
+    suspend fun snooze(charge: DetectedSubscriptionCharge, nowMillis: Long = System.currentTimeMillis()) =
+        updateCharge(charge) { it.copy(snoozedUntilMillis = nowMillis + TimeUnit.DAYS.toMillis(1)) }
+
+    private suspend fun updateCharge(
+        charge: DetectedSubscriptionCharge,
+        transform: (DetectedSubscriptionCharge) -> DetectedSubscriptionCharge
+    ) {
         dataStore.edit { preferences ->
             val entries = decode(preferences[chargesKey])
-            if (charge in entries) {
-                preferences[chargesKey] = encode(entries.map { if (it == charge) it.copy(dismissed = true) else it })
+            val updated = entries.map { current ->
+                if (!current.dismissed && current.payment == charge.payment && current.observedAtMillis == charge.observedAtMillis) {
+                    transform(current)
+                } else current
             }
+            if (updated != entries) preferences[chargesKey] = encode(updated)
         }
     }
 
     private fun encode(charges: List<DetectedSubscriptionCharge>): Set<String> =
         charges.mapTo(mutableSetOf()) {
-            "${it.payment.service.id}|${it.payment.amountWon}|${it.observedAtMillis}|${it.dismissed}"
+            val base = "${it.payment.service.id}|${it.payment.amountWon}|${it.observedAtMillis}|${it.dismissed}"
+            it.snoozedUntilMillis?.let { until -> "$base|$until" } ?: base
         }
 
     private fun decode(values: Set<String>?): List<DetectedSubscriptionCharge> = values.orEmpty().mapNotNull { entry ->
-        val fields = entry.split('|', limit = 4)
+        val fields = entry.split('|', limit = 5)
         val service = CatalogService.fromId(fields.getOrNull(0)) ?: return@mapNotNull null
         val amount = fields.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
         val observedAt = fields.getOrNull(2)?.toLongOrNull() ?: return@mapNotNull null
         val dismissed = fields.getOrNull(3)?.toBooleanStrictOrNull() ?: return@mapNotNull null
-        DetectedSubscriptionCharge(DetectedSubscriptionPayment(service, amount), observedAt, dismissed)
+        val snoozedUntil = fields.getOrNull(4)?.toLongOrNull()
+        DetectedSubscriptionCharge(DetectedSubscriptionPayment(service, amount), observedAt, dismissed, snoozedUntil)
     }
 }

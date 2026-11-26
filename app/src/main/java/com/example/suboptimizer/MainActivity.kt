@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var today by mutableStateOf(LocalDate.now())
     private var zone by mutableStateOf(ZoneId.systemDefault())
     private var notificationAccessGranted by mutableStateOf(false)
+    private var appNotificationsEnabled by mutableStateOf(false)
     private var coupangSettingsMessage by mutableStateOf<String?>(null)
     private var savingCoupangSettings by mutableStateOf(false)
     private val coupangStore by lazy { CoupangOrderStore(applicationContext) }
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
                 var detailSubscriptionId by rememberSaveable { mutableStateOf<String?>(null) }
                 var detailBackPage by rememberSaveable { mutableStateOf(DashboardPage.SUBSCRIPTIONS) }
                 var mobilePlanBackPage by rememberSaveable { mutableStateOf(DashboardPage.SETTINGS) }
+                var calendarEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
                 val subscriptionListState = rememberLazyListState()
                 var subscriptionWriteInProgress by remember { mutableStateOf(false) }
                 DisposableEffect(Unit) {
@@ -258,6 +260,10 @@ class MainActivity : ComponentActivity() {
                                     subscriptionListState.requestScrollToItem(0)
                                     page = DashboardPage.SUBSCRIPTIONS
                                 },
+                                onCalendar = {
+                                    calendarEpochDay = today.toEpochDay()
+                                    page = DashboardPage.PAYMENT_CALENDAR
+                                },
                                 onAnalysis = { page = DashboardPage.ANALYSIS },
                                 onRetry = { loadAttempt++ },
                                 discovery = discovery,
@@ -268,7 +274,19 @@ class MainActivity : ComponentActivity() {
                                     subscriptionListState.requestScrollToItem(0)
                                     page = DashboardPage.SUBSCRIPTIONS
                                 },
-                                onDismissDiscovery = ::dismissDiscoveryCharge
+                                onDismissDiscovery = ::dismissDiscoveryCharge,
+                                onSnoozeDiscovery = { charge ->
+                                    updateDiscovery { subscriptionDiscoveryStore.snooze(charge) }
+                                }
+                            )
+                            DashboardPage.PAYMENT_CALENDAR -> PaymentCalendarScreen(
+                                subscriptions = subscriptions,
+                                today = today,
+                                selectedDate = LocalDate.ofEpochDay(calendarEpochDay),
+                                onSelectDate = { calendarEpochDay = it.toEpochDay() },
+                                onOpenSubscription = { openDetail(it, DashboardPage.PAYMENT_CALENDAR) },
+                                onBack = { page = DashboardPage.HOME },
+                                onRetry = { loadAttempt++ }
                             )
                             DashboardPage.SUBSCRIPTIONS -> {
                                 val id = detailSubscriptionId
@@ -395,9 +413,6 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { DashboardPageHeader("설정", onBack = onBack) }
-            if (hasMyBoxData) {
-                item { MyBoxStorageCard(myBoxStore, today, refreshOnOpen = false) }
-            }
             item {
                 Surface(
                     onClick = onOpenMobilePlan,
@@ -419,6 +434,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            item {
+                DashboardCard {
+                    Text("앱 권한 관리", style = MaterialTheme.typography.titleLarge)
+                    SettingsPermission(
+                        title = "사용 기록 접근",
+                        status = when (usageState) {
+                            UsageQueryState.Loading -> "확인 중"
+                            UsageQueryState.AccessDenied -> "허용 안 됨"
+                            is UsageQueryState.Available -> "허용됨"
+                            is UsageQueryState.Failed -> "조회 실패"
+                        },
+                        action = "설정 열기",
+                        onAction = ::openUsageSettings
+                    )
+                    usageSettingsError?.let { Text(it, color = colors.urgent) }
+                    HorizontalDivider()
+                    SettingsPermission(
+                        title = "앱 알림 보내기",
+                        status = if (appNotificationsEnabled) "허용됨" else "허용 안 됨",
+                        action = if (appNotificationsEnabled) "설정 열기" else "권한 요청",
+                        onAction = if (appNotificationsEnabled) ::openAppNotificationSettings else ::requestNotificationPermission
+                    )
+                    HorizontalDivider()
+                    SettingsPermission(
+                        title = "다른 앱의 알림 접근",
+                        status = if (notificationAccessGranted) "허용됨" else "허용 안 됨",
+                        action = "설정 열기",
+                        onAction = ::openNotificationAccessFromDetail
+                    )
+                }
+            }
+            item { Text("알림 및 자동 집계", style = MaterialTheme.typography.titleMedium, color = colors.text) }
             item {
                 SubscriptionDiscoverySettingsCard(
                     snapshot = discovery,
@@ -464,10 +511,11 @@ class MainActivity : ComponentActivity() {
                     FilledTonalButton(onClick = ::openReminderSettings, modifier = Modifier.fillMaxWidth()) {
                         Text("결제 안내 알림 설정")
                     }
-                    OutlinedButton(onClick = ::requestNotificationPermission, modifier = Modifier.fillMaxWidth()) {
-                        Text("알림 권한 요청")
-                    }
                 }
+            }
+            if (hasMyBoxData) {
+                item { Text("연결 데이터", style = MaterialTheme.typography.titleMedium, color = colors.text) }
+                item { MyBoxStorageCard(myBoxStore, today, refreshOnOpen = false) }
             }
             item {
                 DashboardCard {
@@ -496,6 +544,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun SettingsPermission(title: String, status: String, action: String, onAction: () -> Unit) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(status, color = dashboardColors().muted, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onAction) { Text(action) }
+        }
+    }
+
     private fun requestNotificationPermission() {
         PaymentReminder.createChannel(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -504,7 +563,7 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            Toast.makeText(this, "알림 테스트 버튼으로 표시 여부를 확인하세요.", Toast.LENGTH_SHORT).show()
+            openAppNotificationSettings()
         }
     }
 
@@ -581,17 +640,22 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPaymentReminders() {
         PaymentReminder.createChannel(this)
+        appNotificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
         reminderBlockedReason = PaymentReminder.blockedReason(this)
         if (reminderBlockedReason == null) checkRegisteredPaymentReminders(this)
     }
 
     private fun openReminderSettings() {
-        val intent = if (NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+        if (!appNotificationsEnabled) return openAppNotificationSettings()
+        showNotificationSettings(
             Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, PaymentReminder.CHANNEL_ID)
-        } else {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        }
+        )
+    }
+
+    private fun openAppNotificationSettings() = showNotificationSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
+
+    private fun showNotificationSettings(intent: Intent) {
         intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         try {
             startActivity(intent)

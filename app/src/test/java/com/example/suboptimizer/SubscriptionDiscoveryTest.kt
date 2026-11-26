@@ -79,6 +79,30 @@ class SubscriptionDiscoveryTest {
     }
 
     @Test
+    fun laterDefersOnlyThatReceiptWhileIgnoreStaysDismissed() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val file = folder.newFile("snooze.preferences_pb").apply { delete() }
+            val store = SubscriptionDiscoveryStore(PreferenceDataStoreFactory.create(scope = scope) { file })
+            val now = TimeUnit.DAYS.toMillis(40)
+            val payment = DetectedSubscriptionPayment(CatalogService.NETFLIX, 17000)
+            store.setEnabled(true, now)
+            store.record(payment, now)
+            val charge = store.snapshot.first().charges.single()
+
+            store.snooze(charge, now)
+            val tomorrow = now + TimeUnit.DAYS.toMillis(1)
+            assertTrue(store.snapshot.first().available(emptyList(), tomorrow - 1).isEmpty())
+            assertEquals(payment, store.snapshot.first().available(emptyList(), tomorrow).single().payment)
+
+            store.dismiss(charge)
+            assertTrue(store.snapshot.first().available(emptyList(), tomorrow).isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun persistsOnlyOptedInNewObservationsAndKeepsDismissedPaymentHidden() = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         try {

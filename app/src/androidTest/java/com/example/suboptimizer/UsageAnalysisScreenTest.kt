@@ -1,6 +1,7 @@
 package com.example.suboptimizer
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -55,14 +56,15 @@ class UsageAnalysisScreenTest {
         compose.onNodeWithText("0시간 3분 0초").assertIsDisplayed()
         compose.onNodeWithText("2026-11-22 (조회일 · 부분)").assertExists()
 
-        list.performScrollToNode(hasText("Netflix"))
-        compose.onNodeWithText("Netflix").performClick()
+        val netflixCard = hasText("Netflix") and hasClickAction()
+        list.performScrollToNode(netflixCard)
+        compose.onNode(netflixCard).performClick()
         compose.onNodeWithText("0시간 3분 0초").assertDoesNotExist()
         list.performScrollToNode(hasText("0시간 5분 0초"))
         compose.onNodeWithText("0시간 5분 0초").assertIsDisplayed()
 
-        list.performScrollToNode(hasText("Netflix"))
-        compose.onNodeWithText("Netflix").performClick()
+        list.performScrollToNode(netflixCard)
+        compose.onNode(netflixCard).performClick()
         compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertDoesNotExist()
     }
 
@@ -86,6 +88,9 @@ class UsageAnalysisScreenTest {
 
         compose.onNodeWithText("30일").performClick()
         val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("구독별 이용일 수"))
+        compose.onNodeWithText("최근 30일 · 연결 앱 전면 사용이 관측된 날짜").assertExists()
+        compose.onNodeWithText("1일").assertExists()
         list.performScrollToNode(hasText("YouTube"))
         compose.onNodeWithText("YouTube").performClick()
         list.performScrollToNode(hasText("사용이 관측된 날 · 1일"))

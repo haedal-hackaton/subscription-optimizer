@@ -1,11 +1,11 @@
 package com.example.suboptimizer
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,11 +13,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal val discoveryChargeSaver = listSaver<DetectedSubscriptionCharge?, Any>(
     save = { charge -> charge?.let { listOf(it.payment.service.id, it.payment.amountWon, it.observedAtMillis) }.orEmpty() },
@@ -84,17 +89,56 @@ internal fun SubscriptionDiscoveryHomeCard(
     formattedAmount: String,
     writing: Boolean,
     onRegister: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSnooze: () -> Unit,
+    nextLabel: String?,
+    onNext: () -> Unit
 ) {
     val colors = dashboardColors()
-    val date = Instant.ofEpochMilli(charge.observedAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-    DashboardCard {
-        Text("등록하지 않은 구독 결제가 있어요", style = MaterialTheme.typography.titleMedium)
-        Text("${charge.payment.service.displayName} · ${formattedAmount}원", style = MaterialTheme.typography.titleLarge)
-        Text("${date.monthValue}월 ${date.dayOfMonth}일 결제 알림", color = colors.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRegister, enabled = !writing) { Text("등록 확인") }
-            TextButton(onClick = onDismiss, enabled = !writing) { Text("숨기기") }
+    val received = Instant.ofEpochMilli(charge.observedAtMillis).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA))
+    val headerColor = Color(0xFF263E6B)
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface) {
+        Column {
+            Surface(color = headerColor, contentColor = Color.White) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DashboardIcon(DashboardGlyph.CARD, Color(0xFFD8E4FF))
+                    Text("구독으로 추정되는 결제", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    WalletMascot(Modifier.size(44.dp))
+                }
+            }
+            Surface(color = colors.tile, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(charge.payment.service.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text("${formattedAmount}원", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text("알림 수신 · $received", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Canvas(Modifier.fillMaxWidth().height(1.dp)) {
+                drawLine(
+                    colors.muted.copy(alpha = 0.55f), Offset(0f, center.y), Offset(size.width, center.y),
+                    strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                )
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+                if (nextLabel != null) {
+                    TextButton(onClick = onNext, enabled = !writing, modifier = Modifier.align(Alignment.End)) { Text(nextLabel) }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onSnooze, enabled = !writing) { Text("나중에") }
+                    TextButton(onClick = onDismiss, enabled = !writing) { Text("무시") }
+                    Button(onClick = onRegister, enabled = !writing) { Text("등록하기") }
+                }
+            }
         }
     }
 }

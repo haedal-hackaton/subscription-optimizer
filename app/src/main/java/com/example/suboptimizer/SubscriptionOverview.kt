@@ -35,3 +35,14 @@ internal fun scheduledSubscriptionMonths(upcoming: List<Subscription>): List<Sch
     upcoming.groupBy { YearMonth.from(it.nextPaymentDate) }.map { (month, subscriptions) ->
         ScheduledSubscriptionMonth(month, subscriptions, subscriptions.sumOf { BigDecimal.valueOf(it.amountWon) })
     }
+
+internal data class ScheduledPaymentDay(val subscriptions: List<Subscription>, val totalWon: BigDecimal)
+
+internal fun registeredPaymentDays(
+    subscriptions: List<Subscription>,
+    month: YearMonth
+): Map<LocalDate, ScheduledPaymentDay> =
+    subscriptions.filter { it.nextPaymentDate in month.atDay(1)..month.atEndOfMonth() }
+        .groupBy { it.nextPaymentDate }
+        .toSortedMap()
+        .mapValues { (_, records) -> ScheduledPaymentDay(records, records.sumOf { BigDecimal.valueOf(it.amountWon) }) }

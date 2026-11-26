@@ -598,7 +598,15 @@ internal fun SubscriptionScreen(
                 } else if (loaded) {
                     item {
                         if (subscriptions.isEmpty()) {
-                            DashboardCard { Text("아직 등록한 구독이 없어요.", color = colors.muted) }
+                            DashboardCard {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    WalletMascot(Modifier.size(30.dp))
+                                    Text("아직 등록한 구독이 없어요.", color = colors.muted)
+                                }
+                            }
                         } else {
                             Text(
                                 "결제 예정일순",

@@ -1,5 +1,7 @@
 package com.example.suboptimizer
 
+import android.content.pm.PackageManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,11 +10,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -30,9 +37,29 @@ internal fun UsageAnalysisScreen(
     usageHistoryError: Boolean = false
 ) {
     val colors = dashboardColors()
+    val context = LocalContext.current
     val snapshot = (usageState as? UsageQueryState.Available)?.snapshot
     var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
+    val records = (subscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty()
+    val linked = remember(records) { records.mapNotNull { it.appPackageName?.takeIf(String::isNotBlank) }.distinct() }
+    val observedCounts = remember(snapshot, linked, historyByPackage, period) {
+        if (snapshot == null) emptyMap() else linked.associateWith { packageName ->
+            observedUsagePeriod(snapshot, packageName, historyByPackage[packageName].orEmpty(), period).observedDays
+        }
+    }
+    val linksToCheck = remember(context, snapshot, linked) {
+        if (snapshot == null) emptySet() else linked.filterTo(mutableSetOf()) { packageName ->
+            try {
+                context.packageManager.getApplicationInfo(packageName, 0)
+                false
+            } catch (_: PackageManager.NameNotFoundException) {
+                true
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -99,8 +126,11 @@ internal fun UsageAnalysisScreen(
                 }
             }
             is SavedSubscriptions.Loaded -> {
-                val linked = subscriptions.records.mapNotNull { it.appPackageName }
-                    .filter { it.isNotBlank() }.distinct()
+                if (records.isNotEmpty()) {
+                    item {
+                        UsageDaysChart(records, period, usageState, observedCounts, linksToCheck)
+                    }
+                }
                 if (linked.isEmpty()) {
                     item {
                         DashboardCard(containerColor = colors.tile) {
@@ -115,6 +145,7 @@ internal fun UsageAnalysisScreen(
                         title = name,
                         colors = colors,
                         expanded = expanded,
+                        collapsedStatus = usageStatus(packageName, usageState, observedCounts, linksToCheck),
                         onToggle = { expandedPackage = if (expanded) null else packageName }
                     ) { LinkedAppUsage(packageName, usageState, historyByPackage[packageName].orEmpty(), period) }
                 }
@@ -151,11 +182,70 @@ internal fun UsageAnalysisScreen(
     }
 }
 
+private fun usageStatus(
+    packageName: String?,
+    usageState: UsageQueryState,
+    observedCounts: Map<String, Int>,
+    linksToCheck: Set<String>
+): String? {
+    if (packageName.isNullOrBlank()) return "앱 미연결"
+    return when (usageState) {
+        UsageQueryState.Loading -> "조회 중"
+        UsageQueryState.AccessDenied -> "권한 없음"
+        is UsageQueryState.Failed -> "조회 실패"
+        is UsageQueryState.Available -> when {
+            observedCounts.getOrDefault(packageName, 0) > 0 -> null
+            packageName in linksToCheck -> "연결 앱 확인"
+            else -> "기록 없음"
+        }
+    }
+}
+
+@Composable
+private fun UsageDaysChart(
+    records: List<Subscription>,
+    period: UsagePeriod,
+    usageState: UsageQueryState,
+    observedCounts: Map<String, Int>,
+    linksToCheck: Set<String>
+) {
+    val colors = dashboardColors()
+    DashboardCard {
+        Text("구독별 이용일 수", style = MaterialTheme.typography.titleMedium)
+        Text("최근 ${period.days}일 · 연결 앱 전면 사용이 관측된 날짜", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+        for (record in records) {
+            val status = usageStatus(record.appPackageName, usageState, observedCounts, linksToCheck)
+            val days = observedCounts[record.appPackageName] ?: 0
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(record.serviceName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (status != null) {
+                    Text(status, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Canvas(Modifier.width(84.dp).height(8.dp)) {
+                        val step = size.width / period.days
+                        val gap = minOf(1.5.dp.toPx(), step / 3)
+                        for (index in 0 until period.days) {
+                            drawRoundRect(
+                                color = if (index < days) colors.accent else colors.tile,
+                                topLeft = Offset(index * step, 0f),
+                                size = Size(step - gap, size.height),
+                                cornerRadius = CornerRadius(gap)
+                            )
+                        }
+                    }
+                    Text("${days}일", color = colors.text, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UsageCard(
     title: String,
     colors: DashboardColors,
     expanded: Boolean = true,
+    collapsedStatus: String? = null,
     onToggle: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -175,6 +265,9 @@ private fun UsageCard(
         ) {
             IconBadge(DashboardGlyph.CHART, colors, 36)
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (!expanded && collapsedStatus != null) {
+                Text(collapsedStatus, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+            }
             if (onToggle != null) {
                 Box(Modifier.rotate(if (expanded) -90f else 90f)) {
                     DashboardIcon(DashboardGlyph.ARROW, colors.accent)

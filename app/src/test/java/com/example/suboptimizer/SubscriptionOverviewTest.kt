@@ -40,6 +40,25 @@ class SubscriptionOverviewTest {
     }
 
     @Test
+    fun calendarKeepsPastRegisteredDatesAndSumsChargesOnTheSameDay() {
+        val january = YearMonth.of(2027, 1)
+        val alreadyPassed = january.atDay(1)
+        val records = listOf(
+            subscription(1_500L, BillingCycle.MONTHLY, alreadyPassed),
+            subscription(24_000L, BillingCycle.YEARLY, alreadyPassed),
+            subscription(9_000L, BillingCycle.MONTHLY, january.atEndOfMonth()),
+            subscription(7_000L, BillingCycle.MONTHLY, january.minusMonths(1).atEndOfMonth())
+        )
+
+        val days = registeredPaymentDays(records, january)
+        assertEquals(listOf(alreadyPassed, january.atEndOfMonth()), days.keys.toList())
+        assertEquals(BigDecimal("25500"), days.getValue(alreadyPassed).totalWon)
+        assertEquals(BigDecimal("34500"), days.values.sumOf { it.totalWon })
+        assertEquals(records.take(2), days.getValue(alreadyPassed).subscriptions)
+        assertEquals(emptyMap<LocalDate, ScheduledPaymentDay>(), registeredPaymentDays(records, january.plusMonths(1)))
+    }
+
+    @Test
     fun groupsRegisteredUpcomingChargesByCalendarMonthWithoutMonthlyProration() {
         val monthly = subscription(1_500L, BillingCycle.MONTHLY)
         val annual = subscription(24_000L, BillingCycle.YEARLY, today.plusDays(3))

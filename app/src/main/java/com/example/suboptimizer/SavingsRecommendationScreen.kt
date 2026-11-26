@@ -2,6 +2,7 @@ package com.example.suboptimizer
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -251,7 +252,7 @@ private fun MillieMonthlyComparison(price: Long, registered: BigDecimal, currenc
         Text("대상 KT 요금제를 이용하고 같은 전자책 이용권을 별도로 결제 중이에요.")
     }
     if (confirmed) {
-        BundleMonthlyDifference(registered - BigDecimal.valueOf(price), currency)
+        BundleMonthlyDifference(registered, BigDecimal.valueOf(price), currency)
     }
 }
 
@@ -302,12 +303,14 @@ private fun BundleMonthlyComparisonFields(
                 }
             }
         }
-        BundleMonthlyDifference(comparison.differenceWon, currency)
+        recommendation.separateMonthlyWon?.let { current ->
+            BundleMonthlyDifference(current, current - comparison.differenceWon, currency)
+        }
         Text(
             when {
                 planChange == null -> "기존 통신사와 결합을 유지하고 유독 12개월 약정을 이용하는 경우예요."
                 planChange.baseIncreaseWon == 0L -> "현재 휴대폰 요금제와 가족 결합을 유지하고 OTT 결제만 바꾸는 경우예요."
-                else -> "가족 결합과 다른 휴대폰·인터넷 요금제를 유지하는 조건의 추정치예요. " +
+                else -> "변경 후 비교액에는 현재 통신비 대비 기본료와 가족 결합 할인 변화가 포함돼요. " +
                     "선택약정 등 개인 할인과 위약금은 반영하지 않아요."
             },
             color = colors.muted
@@ -316,7 +319,21 @@ private fun BundleMonthlyComparisonFields(
 }
 
 @Composable
-private fun BundleMonthlyDifference(difference: BigDecimal, currency: NumberFormat) {
+private fun BundleMonthlyDifference(current: BigDecimal, after: BigDecimal, currency: NumberFormat) {
+    val colors = dashboardColors()
+    Surface(color = colors.tile, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("현재 개별 결제", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                Text("${currency.format(current)}원/월", style = MaterialTheme.typography.titleMedium)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("변경 후 비교액", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                Text("${currency.format(after)}원/월", style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            }
+        }
+    }
+    val difference = current - after
     Text(
         when (difference.signum()) {
             1 -> "예상 월 절감 ${currency.format(difference)}원"

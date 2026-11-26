@@ -33,6 +33,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.delay
 
+@Composable
+internal fun WalletMascot(modifier: Modifier = Modifier) {
+    Image(painterResource(R.drawable.wallet_intro_0), contentDescription = null, modifier = modifier)
+}
+
 internal class WalletTapTrigger {
     private var firstTapMillis = 0L
     private var tapCount = 0

@@ -5,15 +5,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ internal enum class DashboardPage(val label: String, val icon: DashboardGlyph) {
     SUBSCRIPTIONS("내 구독", DashboardGlyph.CARD),
     ANALYSIS("사용 분석", DashboardGlyph.CHART),
     RECOMMENDATIONS("절약 추천", DashboardGlyph.SAVINGS),
+    PAYMENT_CALENDAR("결제 달력", DashboardGlyph.CALENDAR),
     SETTINGS("설정", DashboardGlyph.SETTINGS),
     MOBILE_PLAN("통신사·요금제", DashboardGlyph.CARD)
 }
@@ -119,17 +121,20 @@ internal fun HomeScreen(
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onSubscriptions: () -> Unit,
+    onCalendar: () -> Unit,
     onAnalysis: () -> Unit,
     onRetry: () -> Unit,
     discovery: SubscriptionDiscoverySnapshot?,
     discoveryWriting: Boolean,
     onRegisterDiscovery: (DetectedSubscriptionCharge) -> Unit,
-    onDismissDiscovery: (DetectedSubscriptionCharge) -> Unit
+    onDismissDiscovery: (DetectedSubscriptionCharge) -> Unit,
+    onSnoozeDiscovery: (DetectedSubscriptionCharge) -> Unit
 ) {
     val colors = dashboardColors()
     val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
     val walletTrigger = remember { WalletTapTrigger() }
     var showWallet by remember { mutableStateOf(false) }
+    var discoveryIndex by rememberSaveable { mutableIntStateOf(0) }
     var discoveryClock by remember(today, discovery) { mutableLongStateOf(System.currentTimeMillis()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { discoveryClock = System.currentTimeMillis() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -196,14 +201,23 @@ internal fun HomeScreen(
                             },
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
-                            Text(
-                                "${money.format(costs.monthlyAverageWon)}원",
-                                color = colors.text,
-                                fontSize = 38.sp,
-                                lineHeight = 45.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
+                                    Text(
+                                        "${money.format(costs.monthlyAverageWon)}원",
+                                        color = colors.text,
+                                        fontSize = 38.sp,
+                                        lineHeight = 45.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                if (!showWallet) WalletMascot(Modifier.size(48.dp))
+                            }
                         }
                         Row(
                             Modifier.fillMaxWidth(),
@@ -223,15 +237,6 @@ internal fun HomeScreen(
                             )
                         }
                     }
-                }
-                items(discovery?.available(subscriptions, discoveryClock).orEmpty(), key = { "discovery_${it.payment.service.id}" }) { charge ->
-                    SubscriptionDiscoveryHomeCard(
-                        charge = charge,
-                        formattedAmount = money.format(charge.payment.amountWon),
-                        writing = discoveryWriting,
-                        onRegister = { onRegisterDiscovery(charge) },
-                        onDismiss = { onDismissDiscovery(charge) }
-                    )
                 }
                 if (coupangDecline != null &&
                     subscriptions.any { it.catalogServiceId == CatalogService.COUPANG_WOW.id }
@@ -253,9 +258,26 @@ internal fun HomeScreen(
                         )
                     }
                 }
+                val charges = discovery?.available(subscriptions, discoveryClock).orEmpty()
+                if (charges.isNotEmpty()) {
+                    val index = discoveryIndex.coerceAtMost(charges.lastIndex)
+                    val charge = charges[index]
+                    item(key = "discovery_receipt") {
+                        SubscriptionDiscoveryHomeCard(
+                            charge = charge,
+                            formattedAmount = money.format(charge.payment.amountWon),
+                            writing = discoveryWriting,
+                            onRegister = { onRegisterDiscovery(charge) },
+                            onDismiss = { onDismissDiscovery(charge) },
+                            onSnooze = { onSnoozeDiscovery(charge) },
+                            nextLabel = if (charges.size > 1) "${index + 1} / ${charges.size} · 다음 후보 ›" else null,
+                            onNext = { discoveryIndex = (index + 1) % charges.size }
+                        )
+                    }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionHeading("다가오는 결제", colors, "전체 보기", onSubscriptions)
+                        SectionHeading("다가오는 결제", colors, "달력 보기", onCalendar)
                         DashboardCard {
                             if (upcoming.isEmpty()) {
                                 Text(
@@ -268,6 +290,11 @@ internal fun HomeScreen(
                             for ((index, subscription) in upcoming.take(3).withIndex()) {
                                 if (index > 0) HorizontalDivider(color = colors.tile)
                                 PaymentRow(subscription, today, money, colors)
+                            }
+                            if (upcoming.size > 3) {
+                                TextButton(onClick = onSubscriptions, modifier = Modifier.align(Alignment.End)) {
+                                    Text("전체 보기 ›")
+                                }
                             }
                         }
                     }
@@ -290,7 +317,7 @@ internal fun HomeScreen(
                     ) {
                         IconBadge(DashboardGlyph.CHART, colors, 44)
                         Column(Modifier.weight(1f)) {
-                            Text("최근 7일 사용 분석", fontWeight = FontWeight.Bold)
+                            Text("연결 앱 사용 분석", fontWeight = FontWeight.Bold)
                             Text(
                                 "연결 앱의 전면 사용 기록을 확인하세요.",
                                 color = colors.muted,
