@@ -1,9 +1,9 @@
 ```mermaid
 %%{init: {"flowchart": {"curve": "stepBefore", "nodeSpacing": 35, "rankSpacing": 70, "wrappingWidth": 400}}}%%
 flowchart TB
-    SG("🛡️ SubscriptionGuard<br/>스마트 구독 관리 및 절약 시스템")
-
     SG("🛡️ <b>SubscriptionGuard<br/>스마트 구독 관리 및 절약 시스템</b>")
+
+    SG --> SUB("💳 구독 통합 관리<br/>구독 현황·지출 관리")
     SG --> USAGE("📊 이용량 분석<br/>앱별 사용 기록")
     SG --> ALERT("🔔 결제 예정 알림<br/>자동 갱신 사전 안내")
     SG --> SAVE("💡 맞춤형 절약 추천<br/>결합상품·예상 절감액")
