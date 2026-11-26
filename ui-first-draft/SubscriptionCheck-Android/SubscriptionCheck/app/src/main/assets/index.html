@@ -45,18 +45,21 @@ html,body{height:100%;margin:0;overflow:hidden}body{font:1rem/1.45 system-ui,-ap
 .status-strip{height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-size:.75rem;font-weight:750}
 .status-strip img{width:45px;height:auto;border-radius:0}
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 0 20px;min-height:76px}.page-head h1{font-size:clamp(1.4rem,6vw,1.65rem);line-height:1.24}.page-head small{margin-top:5px}
-/* A stitched pocket at the foot of the insight card holds the chase shortcut. */
-.wallet-insight{position:relative;margin-top:14px}
+/* Receipt-clip wallet: one discreet interactive Easter egg on the monthly total. */
+.summary.wallet-summary{position:relative;isolation:isolate}
+.summary.wallet-summary>.amount{padding-right:57px}
+.flow .summary .wallet-receipt{position:absolute;z-index:2;right:9px;top:4px;width:64px;height:70px;min-height:70px;padding:0;border:0;border-radius:12px;background:transparent;cursor:pointer;overflow:visible;isolation:isolate}
+.wallet-receipt .receipt-paper{position:absolute;z-index:0;right:3px;top:9px;width:47px;height:52px;border-radius:5px 5px 8px 8px;background:#eff4ff;border:1px solid #b9cdf5;transform:rotate(11deg);box-shadow:0 2px 5px #4166a21a}
+.wallet-receipt .receipt-paper:before{content:'';position:absolute;left:9px;right:8px;top:13px;border-top:2px dashed #9bb3e9;box-shadow:0 9px 0 #d5e1f6}
+.wallet-receipt .receipt-paper:after{content:'₩';position:absolute;right:6px;bottom:2px;font-size:13px;font-weight:800;color:#7f9ee1}
+.wallet-receipt img{position:absolute!important;z-index:2;left:1px;top:7px;width:45px!important;height:48px!important;object-fit:contain;transform:rotate(-12deg);pointer-events:none;filter:drop-shadow(0 2px 1px #1e417b22)}
+.wallet-receipt .receipt-clip{position:absolute;z-index:3;right:10px;top:5px;width:12px;height:19px;border:3px solid #6688df;border-radius:9px;transform:rotate(11deg);pointer-events:none}
+.wallet-receipt:focus-visible{outline:2px solid #4166ed;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){.wallet-receipt img{animation:receipt-wallet-peek 4.8s ease-in-out infinite}@keyframes receipt-wallet-peek{0%,65%,100%{transform:translateY(3px) rotate(-12deg)}76%,90%{transform:translateY(-5px) rotate(-3deg)}}}
+#screen:has(#game) .wallet-receipt{visibility:hidden}
+.wallet-insight{margin-top:14px}
 .wallet-insight .insight{margin-top:0}
-.wallet-insight .more{min-height:44px;display:flex;align-items:flex-end;justify-content:flex-end;padding-left:84px}
-.flow .wallet-pocket{position:absolute;bottom:7px;left:14px;width:73px;height:47px;padding:0;border:0;background:transparent;border-radius:8px;overflow:hidden;isolation:isolate}
-.wallet-pocket img{position:absolute;left:8px;bottom:-4px;width:53px;height:auto;transform:rotate(-12deg);transform-origin:center bottom;pointer-events:none}
-.wallet-pocket::before,.wallet-pocket::after{content:"";position:absolute;pointer-events:none}
-.wallet-pocket::before{z-index:1;left:2px;right:2px;bottom:0;height:14px;transform:rotate(-4deg);background:#34517b;border-top:2px solid #809bc3;border-radius:3px 3px 12px 12px}
-.wallet-pocket::after{z-index:2;left:7px;right:7px;bottom:6px;transform:rotate(-4deg);border-top:1px dashed #a1b6d4}
-.wallet-pocket:focus-visible{outline:2px solid #b4d4ff;outline-offset:2px}
-@media(prefers-reduced-motion:no-preference){.wallet-pocket img{animation:wallet-peek 5.2s ease-in-out infinite}@keyframes wallet-peek{0%,68%,100%{transform:translateY(4px) rotate(-12deg)}78%,90%{transform:translate(2px,-2px) rotate(-4deg)}}}
-#screen:has(#game) .wallet-pocket{visibility:hidden}
+@media(max-width:350px){.flow .summary .wallet-receipt{right:4px;transform:scale(.88);transform-origin:top right}.summary.wallet-summary>.amount{padding-right:49px}}
 .tools,.segments{display:flex;gap:4px}.tools button{width:44px;height:44px;display:grid;place-items:center}.tools button img{border-radius:0;width:42px;height:42px}
 .summary,.bills,.list-summary{border-radius:21px;background:#fff}.summary{padding:15px}.summary .amount{display:block;text-align:left;font-weight:780;font-size:clamp(1.85rem,8.7vw,2.3rem);line-height:1.3;overflow-wrap:anywhere;padding:4px 0}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}.stats>div{background:#eff3ff;border-radius:15px;text-align:center;padding:8px 3px 11px}.stats img{width:34px;height:33px}.stats small{font-size:.72rem;margin:3px 0}.stats b{font-size:.875rem}
 .insight{display:block;width:100%;margin-top:14px;border-radius:20px;background:#192b49!important;color:white!important;padding:16px;text-align:left!important}.insight-top{display:flex;align-items:center;justify-content:space-between;color:#cfdaef;font-size:.78rem}.insight em{font-style:normal;border-radius:13px;padding:3px 11px;background:#354965}.insight strong{font-size:1.12rem;line-height:1.35;margin:10px 0 5px}.insight small{color:#d2dced}.more{display:block;text-align:right;font-size:.8rem;font-weight:650}
@@ -1226,9 +1229,9 @@ function responsiveHome(){
  const stats=[['이용 중인 구독',active.length+'개'],['연간 예상 비용',won(total)],['가장 높은 구독료',won(Math.max(0,...active.map(annualCost))/12)]];
  bodyPane.innerHTML=pageHead('나의 구독 현황',now.getFullYear()+'년 '+(now.getMonth()+1)+'월 · 월간 구독 리포트',
  '<div class="tools"><button aria-label="설정" id="gear">'+artwork('gear')+'</button><button aria-label="구독 추가" data-act="24-2">'+artwork('plus')+'</button></div>')+
- '<section class="summary"><small>이번 달 예상 구독료</small><strong class="amount">'+won(total/12)+'</strong><small>활성 구독 월 환산 합계</small><div class="stats">'+stats.map(([k,v],i)=>'<div>'+artwork('stat'+i)+'<small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div></section>'+
+ '<section class="summary wallet-summary"><small>이번 달 예상 구독료</small><button type="button" class="wallet-receipt" id="wallet-launch" aria-label="도망가는 지갑 이스터에그 시작" title="영수증 속 지갑을 눌러보세요"><span class="receipt-paper" aria-hidden="true"></span><img src="'+assets[poses[4][0].image]+'" alt="" draggable="false"><span class="receipt-clip" aria-hidden="true"></span></button><strong class="amount">'+won(total/12)+'</strong><small>활성 구독 월 환산 합계</small><div class="stats">'+stats.map(([k,v],i)=>'<div>'+artwork('stat'+i)+'<small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div></section>'+
  '<div class="wallet-insight"><button class="insight" data-act="'+advicePage+'"><span class="insight-top">✧　절약 인사이트 <em>검토 추천</em></span><strong>'+(candidate?htmlEscape(candidate.name)+' 구독을<br>점검해 보세요':'등록된 구독이 없어요')+'</strong><small>'+(candidate?(saving(candidate)?'입력한 구독료 변경 내역이 있어요':'등록한 요금과 이용 기록을 확인해 보세요'):'구독을 추가하면 이곳에 표시돼요')+'</small><span class="more">자세히 보기 ›</span></button>'+
- '<button type="button" class="wallet-pocket" id="wallet-launch" aria-label="도망가는 지갑 시작"><img src="'+assets[poses[4][0].image]+'" alt="" draggable="false"></button></div>'+
+ '</div>'+
  '<div id="discovery-slot"></div>'+sectionTitle('다가오는 결제','전체 '+active.length+'개 보기 ›',route('bill','all'))+'<div class="bills">'+(upcoming.slice(0,3).map(r=>{
  const d=nextDue(r),gap=Math.round((Date.parse(d)-Date.parse(iso(new Date())))/86400000);
  return '<button class="bill" data-act="'+route('detail',r.id)+'"><span class="date"><small>'+Number(d.slice(5,7))+'월</small><b>'+d.slice(-2)+'</b></span><span><b>'+htmlEscape(r.name)+'</b><small>'+htmlEscape(r.plan)+' · '+d.slice(5)+'</small></span><span class="bill-end"><b>'+won(r.amount)+'</b><small>'+(gap?'D-'+gap:'오늘')+'</small></span></button>';
