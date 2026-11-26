@@ -1,1 +1,39 @@
+```mermaid
+%%{init: {"flowchart": {"curve": "stepBefore", "nodeSpacing": 35, "rankSpacing": 70, "wrappingWidth": 400}}}%%
+flowchart TB
+    SG("🛡️ SubscriptionGuard<br/>스마트 구독 관리 및 절약 시스템")
 
+    SG --> SUB("💳 구독 통합 관리<br/>구독 현황·지출 관리")
+    SG --> USAGE("📊 이용량 분석<br/>앱별 사용 기록")
+    SG --> ALERT("🔔 결제 예정 알림<br/>자동 갱신 사전 안내")
+    SG --> SAVE("💡 맞춤형 절약 추천<br/>결합상품·예상 절감액")
+
+    classDef default fill:#ffffff,stroke:#94a3b8,color:#0f172a,stroke-width:1px;
+    classDef main fill:#eff6ff,stroke:#3b82f6,color:#0f172a,stroke-width:2px;
+    class SG main;
+    linkStyle default stroke:#64748b,stroke-width:1.5px;
+```
+<div align="center">
+
+**구독 관리 · 앱 이용량 확인 · 결제 예정일 사전 알림 · 맞춤 상품 추천**
+
+
+</div>
+
+## 🎬 데모 영상
+
+> **▶ 시연 영상 예정**  
+
+
+<!-- 영상 공개 후 아래 예시의 경로와 주소를 실제 값으로 바꾸고 주석을 해제하세요.
+[![SubscriptionGuard 시연 영상](assets/readme/demo-thumbnail.png)](DEMO_VIDEO_URL)
+최종 썸네일과 영상이 준비되기 전에는 링크를 활성화하지 않습니다.
+-->
+
+## 💡 어떤 문제를 해결하나요?
+
+- 여러 서비스에 흩어진 **구독료와 결제일**을 파악하기 어렵습니다.
+- 결제는 계속되지만 **얼마나 이용하는지** 확인하기 어렵습니다.
+- 통신사 결합상품과 멤버십 혜택을 각각 찾아보며 **더 유리한 선택**을 비교해야 합니다.
+
+SubscriptionGuard는 **지출 → 이용 기록 → 결제 일정 → 절약 대안 → 혜택**을 연결해 구독을 유지하거나 조정하도록 돕습니다.
