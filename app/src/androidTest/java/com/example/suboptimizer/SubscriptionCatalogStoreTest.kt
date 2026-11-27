@@ -21,6 +21,40 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SubscriptionCatalogStoreTest {
     @Test
+    fun insightThresholdTracksActualSavedChangesIndependentlyPerSubscription() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("subscription-insight", ".preferences_pb", context.cacheDir)
+        val job = Job()
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+            val store = SubscriptionStore(dataStore)
+            val today = LocalDate.now()
+            val netflix = Subscription("Netflix", 17000, BillingCycle.MONTHLY, today.plusDays(6))
+            val spotify = Subscription("Spotify", 11900, BillingCycle.MONTHLY, today.plusDays(8))
+            store.add(netflix)
+            store.add(spotify)
+            store.recordUsageInsightShown(netflix, today)
+            store.recordUsageInsightShown(spotify, today)
+
+            store.update(netflix.copy(nextPaymentDate = today.plusDays(12)))
+            store.update(spotify.copy(amountWon = 9900))
+            store.update(spotify)
+            store.advanceUsageInsights(today.plusDays(30))
+            val learning = store.usageInsightLearning.first()
+            assertEquals(35, learning.getValue(netflix.id).thresholdPercent)
+            assertEquals(30, learning.getValue(spotify.id).thresholdPercent)
+
+            store.delete(netflix.id)
+            store.recordUsageInsightShown(netflix, today.plusDays(30))
+            assertEquals(setOf(spotify.id), store.usageInsightLearning.first().keys)
+        } finally {
+            job.cancelAndJoin()
+            file.delete()
+        }
+        Unit
+    }
+
+    @Test
     fun discoveredRegistrationRejectsAnExistingManualEntry() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("subscription-discovery", ".preferences_pb", context.cacheDir)

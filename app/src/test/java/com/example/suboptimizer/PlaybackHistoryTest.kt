@@ -2,6 +2,7 @@ package com.example.suboptimizer
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -32,22 +33,13 @@ class PlaybackHistoryTest {
     }
 
     @Test
-    fun declineRequiresComparableWeekdaysAcrossThreeCompleteWeeks() {
-        val daily = mapOf(today to 10_000_000L) + recentWeeks(4)
-        assertEquals(
-            WeeklyUsageDecline(4, listOf(1_440_000L, 960_000L, 480_000L)),
-            spotifyPlaybackDecline(PlaybackSnapshot(PlaybackSettings(true, 1), daily), today)
-        )
-        assertNull(spotifyPlaybackDecline(PlaybackSnapshot(PlaybackSettings(true, 1), recentWeeks(3)), today))
-        assertNull(spotifyPlaybackDecline(PlaybackSnapshot(PlaybackSettings(false, 1), daily), today))
-        assertNull(spotifyPlaybackDecline(PlaybackSnapshot(PlaybackSettings(true, 1), daily.mapValues { 120_000L }), today))
-    }
-
-    private fun recentWeeks(matchingDays: Int): Map<LocalDate, Long> = buildMap {
-        for (week in 0..2) {
-            for (day in 0 until matchingDays) {
-                put(today.minusDays(21).plusDays(week * 7L + day), (3 - week) * 120_000L)
-            }
+    fun playbackComparisonRequiresEnabledDetectionAndSixtyDayHistory() {
+        val daily = (1L..60L).associate { daysAgo ->
+            today.minusDays(daysAgo) to (if (daysAgo > 30) 600_000L else 120_000L)
         }
+        val enabled = PlaybackSnapshot(PlaybackSettings(true, 1), daily)
+        assertNotNull(playbackMonthlyComparison(enabled, today))
+        assertNull(playbackMonthlyComparison(enabled.copy(settings = PlaybackSettings(false, 1)), today))
+        assertNull(playbackMonthlyComparison(enabled.copy(dailyMillis = daily.filterKeys { it >= today.minusDays(30) }), today))
     }
 }

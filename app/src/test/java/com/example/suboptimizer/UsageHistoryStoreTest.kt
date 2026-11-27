@@ -57,6 +57,20 @@ class UsageHistoryStoreTest {
     }
 
     @Test
+    fun retainsTheEarliestDayOfTheSixtyDayInsightWindow() = runBlocking {
+        val job = Job()
+        try {
+            val store = UsageHistoryStore(open(job))
+            store.record(snapshot("2027-01-01", "UTC", 60_000L), setOf(youtube))
+            store.record(snapshot("2027-01-02", "UTC", 120_000L), setOf(youtube))
+            val history = store.record(snapshot("2027-03-02", "UTC", 0L), setOf(youtube))
+            assertEquals(listOf(ObservedUsageDay(LocalDate.of(2027, 1, 1), "UTC", 120_000L)), history.getValue(youtube))
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun keepsNetflixSeparateFromLegacyYouTubeHistoryAcrossReopening() = runBlocking {
         val firstJob = Job()
         val reopenedJob = Job()

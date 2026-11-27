@@ -34,7 +34,8 @@ internal data class MyBoxStorage(
     val connected: Boolean,
     val automatic: MyBoxReading?,
     val manual: MyBoxReading?,
-    val officialHistory: Map<LocalDate, MyBoxReading>
+    val officialHistory: Map<LocalDate, MyBoxReading>,
+    val planKind: MyBoxPlanKind? = null
 )
 
 internal class MyBoxStore(
@@ -47,6 +48,7 @@ internal class MyBoxStore(
 
     private val tokenKey = stringPreferencesKey("encrypted_token")
     private val apiHistoryKey = stringSetPreferencesKey("api_daily_history")
+    private val planKindKey = stringPreferencesKey("plan_kind")
     private val apiReading = MyBoxReadingKeys("api")
     private val manualReading = MyBoxReadingKeys("manual")
 
@@ -55,7 +57,8 @@ internal class MyBoxStore(
             preferences[tokenKey] != null,
             apiReading.read(preferences),
             manualReading.read(preferences),
-            readOfficialHistory(preferences, ZoneId.systemDefault())
+            readOfficialHistory(preferences, ZoneId.systemDefault()),
+            MyBoxPlanKind.entries.firstOrNull { it.name == preferences[planKindKey] }
         )
     }
 
@@ -65,6 +68,7 @@ internal class MyBoxStore(
         val encoded = withContext(Dispatchers.IO) { credentials.encrypt(token) }
         store.edit { preferences ->
             preferences[tokenKey] = encoded
+            preferences.remove(planKindKey)
             // The quota endpoint does not identify the account for a newly entered token.
             writeOfficialReading(preferences, quota, emptyMap(), ZoneId.systemDefault())
         }
@@ -91,7 +95,14 @@ internal class MyBoxStore(
         store.edit {
             it.remove(tokenKey)
             it.remove(apiHistoryKey)
+            it.remove(planKindKey)
             apiReading.clear(it)
+        }
+    }
+
+    suspend fun selectPlanKind(kind: MyBoxPlanKind) {
+        store.edit { preferences ->
+            if (preferences[tokenKey] != null) preferences[planKindKey] = kind.name
         }
     }
 

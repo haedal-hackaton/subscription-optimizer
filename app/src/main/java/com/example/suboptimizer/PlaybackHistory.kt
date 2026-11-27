@@ -12,7 +12,5 @@ internal fun observedPlaybackPeriod(
     return UsagePeriodSummary(dates.associateWith { date -> stored[date]?.takeIf { it > 0L } })
 }
 
-internal fun spotifyPlaybackDecline(snapshot: PlaybackSnapshot, today: LocalDate): WeeklyUsageDecline? {
-    if (!snapshot.settings.enabled) return null
-    return weeklyUsageSummary(snapshot.dailyMillis.filterValues { it > 0L }, today).decline
-}
+internal fun playbackMonthlyComparison(snapshot: PlaybackSnapshot?, today: LocalDate): MonthlyUsageComparison? =
+    snapshot?.takeIf { it.settings.enabled }?.let { compareMonthlyUsage(it.dailyMillis, today) }

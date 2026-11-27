@@ -20,7 +20,7 @@ internal class UsageHistoryStore(private val dataStore: DataStore<Preferences>) 
     ): Map<String, List<ObservedUsageDay>> {
         if (packages.isEmpty()) return emptyMap()
 
-        val cutoff = snapshot.window.dates.last().minusDays(56)
+        val cutoff = snapshot.window.dates.last().minusDays(USAGE_INSIGHT_ARCHIVE_DAYS)
         val updated = dataStore.edit { preferences ->
             for (packageName in packages) {
                 val usageDaysKey = usageDaysKey(packageName)

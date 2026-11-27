@@ -25,6 +25,7 @@ private val Context.subscriptionDataStore by preferencesDataStore(
 
 // Serialize subscription edits with claiming and posting reminders in this process.
 private val subscriptionMutationMutex = Mutex()
+private const val USAGE_INSIGHT_KEY_PREFIX = "usage_insight:"
 
 enum class BillingCycle {
     MONTHLY,
@@ -71,6 +72,54 @@ class SubscriptionStore internal constructor(
             .map { preferences -> preferences[subscriptionsKey] }
             .distinctUntilChanged()
             .map(::decode)
+
+    internal val usageInsightLearning: Flow<Map<String, UsageInsightLearning>> =
+        dataStore.data.map { preferences ->
+            preferences.asMap().keys.mapNotNull { key ->
+                val id = key.name.takeIf { it.startsWith(USAGE_INSIGHT_KEY_PREFIX) }
+                    ?.removePrefix(USAGE_INSIGHT_KEY_PREFIX) ?: return@mapNotNull null
+                readUsageInsight(preferences, id)?.let { id to it }
+            }.toMap()
+        }.distinctUntilChanged()
+
+    internal suspend fun recordUsageInsightShown(expected: Subscription, today: LocalDate) {
+        dataStore.edit { preferences ->
+            val current = decode(preferences[subscriptionsKey]).firstOrNull { it.id == expected.id } ?: return@edit
+            if (current.affectsUsageInsightComparedTo(expected) || current.appPackageName != expected.appPackageName) return@edit
+            val previous = readUsageInsight(preferences, current.id) ?: UsageInsightLearning()
+            val updated = previous.recordShown(today)
+            if (updated != previous) preferences[usageInsightKey(current.id)] = updated.toPreference()
+        }
+    }
+
+    internal suspend fun advanceUsageInsights(today: LocalDate) {
+        dataStore.edit { preferences ->
+            val ids = preferences.asMap().keys.filter { it.name.startsWith(USAGE_INSIGHT_KEY_PREFIX) }
+                .map { it.name.removePrefix(USAGE_INSIGHT_KEY_PREFIX) }
+            for (id in ids) {
+                val current = readUsageInsight(preferences, id) ?: continue
+                val updated = current.at(today)
+                if (current != updated) preferences[usageInsightKey(id)] = updated.toPreference()
+            }
+        }
+    }
+
+    private fun usageInsightKey(id: String) = stringPreferencesKey(USAGE_INSIGHT_KEY_PREFIX + id)
+
+    private fun readUsageInsight(preferences: Preferences, id: String): UsageInsightLearning? {
+        val fields = preferences[usageInsightKey(id)]?.split('|', limit = 3) ?: return null
+        val threshold = fields.getOrNull(0)?.toIntOrNull()?.takeIf { it in 30..40 } ?: return null
+        val day = fields.getOrNull(1)?.toLongOrNull()?.let(LocalDate::ofEpochDay)
+        val pending = fields.getOrNull(2)?.toBooleanStrictOrNull() ?: return null
+        return UsageInsightLearning(threshold, day, pending)
+    }
+
+    private fun UsageInsightLearning.toPreference(): String =
+        "${thresholdPercent}|${lastShownOn?.toEpochDay()?.toString().orEmpty()}|${awaitingChange}"
+
+    private fun Subscription.affectsUsageInsightComparedTo(other: Subscription): Boolean =
+        amountWon != other.amountWon || billingCycle != other.billingCycle ||
+            catalogServiceId != other.catalogServiceId || serviceName != other.serviceName
 
     suspend fun add(subscription: Subscription) = add(subscription, onlyIfUnregistered = null)
 
@@ -122,6 +171,12 @@ class SubscriptionStore internal constructor(
             }
 
             preferences[subscriptionsKey] = encode(updated)
+            if (subscription.affectsUsageInsightComparedTo(previous)) {
+                readUsageInsight(preferences, subscription.id)?.let { learning ->
+                    preferences[usageInsightKey(subscription.id)] =
+                        learning.onRegistrationChanged(LocalDate.now()).toPreference()
+                }
+            }
         }
     }
 
@@ -134,6 +189,7 @@ class SubscriptionStore internal constructor(
             )
             preferences.remove(wowBenefitsKey(subscriptionId))
             preferences.remove(membershipTotalsKey(subscriptionId))
+            preferences.remove(usageInsightKey(subscriptionId))
         }
     }
 

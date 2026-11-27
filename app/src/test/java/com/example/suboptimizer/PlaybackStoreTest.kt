@@ -94,21 +94,23 @@ class PlaybackStoreTest {
     }
 
     @Test
-    fun restoresSpotifyTotalsAndExpiresDaysOutsideTheThirtyDayWindow() = runBlocking {
+    fun restoresSpotifyTotalsAndExpiresDaysBeyondSixtyCompletedDays() = runBlocking {
         val firstJob = Job()
         val reopenedJob = Job()
         try {
             val store = open(firstJob)
-            val oldest = today.minusDays(30)
+            val outsideWindow = today.minusDays(61)
+            val oldest = today.minusDays(60)
             store.setEnabled(true)
             val revision = store.snapshot.first().settings.revision
+            store.record(revision, mapOf(outsideWindow to 10_000L), outsideWindow)
             store.record(revision, mapOf(oldest to 15_000L), oldest)
             store.record(revision, mapOf(today.minusDays(29) to 20_000L, today to 25_000L), today)
             firstJob.cancelAndJoin()
 
             val loaded = open(reopenedJob).snapshot.first()
             assertTrue(loaded.settings.enabled)
-            assertEquals(mapOf(today.minusDays(29) to 20_000L, today to 25_000L), loaded.dailyMillis)
+            assertEquals(mapOf(oldest to 15_000L, today.minusDays(29) to 20_000L, today to 25_000L), loaded.dailyMillis)
         } finally {
             firstJob.cancelAndJoin()
             reopenedJob.cancelAndJoin()
@@ -116,26 +118,27 @@ class PlaybackStoreTest {
     }
 
     @Test
-    fun millieRestoresPlaybackAcrossThirtyDaysAndPrunesThePreviousDay() = runBlocking {
+    fun millieRetainsEnoughHistoryForInsightsAndKeepsThirtyDayDisplay() = runBlocking {
         val firstJob = Job()
         val reopenedJob = Job()
         try {
             val millie = open(firstJob, CatalogService.MILLIE)
-            val outsideWindow = today.minusDays(30)
-            val firstDay = today.minusDays(29)
+            val outsideWindow = today.minusDays(61)
+            val firstDay = today.minusDays(60)
+            val firstDisplayDay = today.minusDays(29)
             val recentDay = today.minusDays(6)
             millie.setEnabled(true)
             val revision = millie.snapshot.first().settings.revision
             millie.record(revision, mapOf(outsideWindow to 15_000L), outsideWindow)
             millie.record(revision, mapOf(firstDay to 10_000L), firstDay)
-            millie.record(revision, mapOf(recentDay to 20_000L, today to 25_000L), today)
+            millie.record(revision, mapOf(firstDisplayDay to 5_000L, recentDay to 20_000L, today to 25_000L), today)
             firstJob.cancelAndJoin()
 
             val restored = open(reopenedJob, CatalogService.MILLIE).snapshot.first()
             assertTrue(restored.settings.enabled)
-            assertEquals(mapOf(firstDay to 10_000L, recentDay to 20_000L, today to 25_000L), restored.dailyMillis)
+            assertEquals(mapOf(firstDay to 10_000L, firstDisplayDay to 5_000L, recentDay to 20_000L, today to 25_000L), restored.dailyMillis)
             assertEquals(45_000L, observedPlaybackPeriod(restored.dailyMillis, today, UsagePeriod.WEEK).totalMillis)
-            assertEquals(55_000L, observedPlaybackPeriod(restored.dailyMillis, today, UsagePeriod.MONTH).totalMillis)
+            assertEquals(50_000L, observedPlaybackPeriod(restored.dailyMillis, today, UsagePeriod.MONTH).totalMillis)
         } finally {
             firstJob.cancelAndJoin()
             reopenedJob.cancelAndJoin()

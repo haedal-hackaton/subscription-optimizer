@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private var discoveryWriting by mutableStateOf(false)
     private val naverRewardStore by lazy { NaverRewardStore(applicationContext) }
     private val spotifyPlaybackStore by lazy { PlaybackStore(applicationContext, CatalogService.SPOTIFY) }
+    private val milliePlaybackStore by lazy { PlaybackStore(applicationContext, CatalogService.MILLIE) }
     private val myBoxStore by lazy { MyBoxStore(applicationContext) }
     private val subscriptionStore by lazy { SubscriptionStore(applicationContext) }
     private val usageHistoryStore by lazy { UsageHistoryStore(applicationContext) }
@@ -165,26 +166,6 @@ class MainActivity : ComponentActivity() {
                 val decline = remember(coupangMonitoring) {
                     coupangOrderDecline(coupangMonitoring.activeSince, coupangSnapshot?.orders.orEmpty(), today, zone)
                 }
-                val hasSpotifySubscription = (subscriptions as? SavedSubscriptions.Loaded)?.records?.any {
-                    it.playbackObservationService() == CatalogService.SPOTIFY
-                } == true
-                val observesSpotify = page == DashboardPage.HOME && hasSpotifySubscription && notificationAccessGranted
-                val spotifyPlayback by produceState<PlaybackSnapshot?>(null, observesSpotify) {
-                    value = null
-                    if (observesSpotify) {
-                        try {
-                            spotifyPlaybackStore.snapshot.collect { value = it }
-                        } catch (_: IOException) {
-                            value = null
-                        }
-                    }
-                }
-                val spotifyStatus by remember { PlaybackMonitor.statusFor(CatalogService.SPOTIFY) }.collectAsState()
-                val spotifyDecline = remember(observesSpotify, spotifyPlayback, spotifyStatus, today) {
-                    if (observesSpotify && (spotifyStatus == PlaybackStatus.READY || spotifyStatus == PlaybackStatus.PLAYING)) {
-                        spotifyPlayback?.let { spotifyPlaybackDecline(it, today) }
-                    } else null
-                }
                 val usageSummaries = remember(usageHistory, today, zone) {
                     CatalogService.entries.filter { it.hasWeeklyUsage }.mapNotNull { service ->
                         val history = service.app?.packageName?.let(usageHistory::get) ?: return@mapNotNull null
@@ -192,12 +173,8 @@ class MainActivity : ComponentActivity() {
                     }.toMap()
                 }
                 val usageWindow = (usageState as? UsageQueryState.Available)?.snapshot?.window
-                val usageDeclines = if (!usageHistoryError && usageWindow != null &&
-                    usageWindow.zone == zone && usageWindow.dates.last() == today
-                ) {
-                    usageSummaries.mapNotNull { (service, summary) -> summary.decline?.let { service to it } }.toMap()
-                } else {
-                    emptyMap()
+                val homeForegroundHistory = usageHistory.takeIf {
+                    !usageHistoryError && usageWindow != null && usageWindow.zone == zone && usageWindow.dates.last() == today
                 }
 
                 fun closeDetail() {
@@ -241,44 +218,66 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         when (page) {
-                            DashboardPage.HOME -> HomeScreen(
-                                state = subscriptions,
-                                today = today,
-                                coupangDecline = decline,
-                                usageDeclines = if (spotifyDecline == null) usageDeclines
-                                else usageDeclines + (CatalogService.SPOTIFY to spotifyDecline),
-                                onOpenUsageDetail = { openDetail(it, DashboardPage.HOME) },
-                                onReceiptGuide = ::openCoupangReceiptGuide,
-                                onAdd = {
-                                    openRegistration = true
-                                    subscriptionListState.requestScrollToItem(0)
-                                    page = DashboardPage.SUBSCRIPTIONS
-                                },
-                                onSettings = { page = DashboardPage.SETTINGS },
-                                onSubscriptions = {
-                                    openRegistration = false
-                                    subscriptionListState.requestScrollToItem(0)
-                                    page = DashboardPage.SUBSCRIPTIONS
-                                },
-                                onCalendar = {
-                                    calendarEpochDay = today.toEpochDay()
-                                    page = DashboardPage.PAYMENT_CALENDAR
-                                },
-                                onAnalysis = { page = DashboardPage.ANALYSIS },
-                                onRetry = { loadAttempt++ },
-                                discovery = discovery,
-                                discoveryWriting = discoveryWriting,
-                                onRegisterDiscovery = { charge ->
-                                    initialDiscovery = charge
-                                    openRegistration = true
-                                    subscriptionListState.requestScrollToItem(0)
-                                    page = DashboardPage.SUBSCRIPTIONS
-                                },
-                                onDismissDiscovery = ::dismissDiscoveryCharge,
-                                onSnoozeDiscovery = { charge ->
-                                    updateDiscovery { subscriptionDiscoveryStore.snooze(charge) }
-                                }
-                            )
+                            DashboardPage.HOME -> {
+                                val insights = rememberHomeInsights(
+                                    records = (subscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty(),
+                                    store = store,
+                                    foregroundHistory = homeForegroundHistory,
+                                    spotifyStore = spotifyPlaybackStore,
+                                    millieStore = milliePlaybackStore,
+                                    myBoxStore = myBoxStore,
+                                    notificationAccess = notificationAccessGranted,
+                                    today = today,
+                                    zone = zone
+                                )
+                                HomeScreen(
+                                    state = subscriptions,
+                                    today = today,
+                                    coupangDecline = decline,
+                                    insights = insights,
+                                    onUsageInsightShown = { subscription ->
+                                        val shownOn = today
+                                        lifecycleScope.launch {
+                                            try {
+                                                store.recordUsageInsightShown(subscription, shownOn)
+                                            } catch (_: IOException) {
+                                                // Keep the last saved preference if persistence is unavailable.
+                                            }
+                                        }
+                                    },
+                                    onOpenUsageDetail = { openDetail(it, DashboardPage.HOME) },
+                                    onReceiptGuide = ::openCoupangReceiptGuide,
+                                    onAdd = {
+                                        openRegistration = true
+                                        subscriptionListState.requestScrollToItem(0)
+                                        page = DashboardPage.SUBSCRIPTIONS
+                                    },
+                                    onSettings = { page = DashboardPage.SETTINGS },
+                                    onSubscriptions = {
+                                        openRegistration = false
+                                        subscriptionListState.requestScrollToItem(0)
+                                        page = DashboardPage.SUBSCRIPTIONS
+                                    },
+                                    onCalendar = {
+                                        calendarEpochDay = today.toEpochDay()
+                                        page = DashboardPage.PAYMENT_CALENDAR
+                                    },
+                                    onAnalysis = { page = DashboardPage.ANALYSIS },
+                                    onRetry = { loadAttempt++ },
+                                    discovery = discovery,
+                                    discoveryWriting = discoveryWriting,
+                                    onRegisterDiscovery = { charge ->
+                                        initialDiscovery = charge
+                                        openRegistration = true
+                                        subscriptionListState.requestScrollToItem(0)
+                                        page = DashboardPage.SUBSCRIPTIONS
+                                    },
+                                    onDismissDiscovery = ::dismissDiscoveryCharge,
+                                    onSnoozeDiscovery = { charge ->
+                                        updateDiscovery { subscriptionDiscoveryStore.snooze(charge) }
+                                    }
+                                )
+                            }
                             DashboardPage.PAYMENT_CALENDAR -> PaymentCalendarScreen(
                                 subscriptions = subscriptions,
                                 today = today,
@@ -326,8 +325,11 @@ class MainActivity : ComponentActivity() {
                                         usageHistoryError = usageHistoryError,
                                         playbackCard = { service ->
                                             val playbackStore = remember(service) {
-                                                if (service == CatalogService.SPOTIFY) spotifyPlaybackStore
-                                                else PlaybackStore(applicationContext, service)
+                                                when (service) {
+                                                    CatalogService.SPOTIFY -> spotifyPlaybackStore
+                                                    CatalogService.MILLIE -> milliePlaybackStore
+                                                    else -> PlaybackStore(applicationContext, service)
+                                                }
                                             }
                                             PlaybackCard(playbackStore, notificationAccessGranted, today, ::openNotificationAccessFromDetail)
                                         },

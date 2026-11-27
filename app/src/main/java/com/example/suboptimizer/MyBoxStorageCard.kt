@@ -107,7 +107,10 @@ internal fun MyBoxStorageCard(
                 if (subscription != null) {
                     val zone = ZoneId.systemDefault()
                     val observation = remember(storage, today, zone) { myBoxCapacityObservation(storage, today, zone) }
-                    MyBoxPlanSection(subscription, observation, busy, error != null && dialog == MyBoxDialog.NONE)
+                    MyBoxPlanSection(
+                        subscription, observation, storage.planKind, busy, error != null && dialog == MyBoxDialog.NONE,
+                        onSelectKind = { kind -> update { store.selectPlanKind(kind) } }
+                    )
                 }
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.CONNECT) }) { Text("토큰 변경") }
                 TextButton(enabled = !busy, onClick = { openDialog(MyBoxDialog.DISCONNECT) }) { Text("연결 해제") }
@@ -162,11 +165,12 @@ private enum class MyBoxDialog { NONE, CONNECT, MANUAL, DISCONNECT }
 private fun MyBoxPlanSection(
     subscription: Subscription,
     observation: MyBoxCapacityObservation?,
+    kind: MyBoxPlanKind?,
     busy: Boolean,
-    refreshFailed: Boolean
+    refreshFailed: Boolean,
+    onSelectKind: (MyBoxPlanKind) -> Unit
 ) {
     val colors = dashboardColors()
-    var kind by rememberSaveable(subscription.id) { mutableStateOf<MyBoxPlanKind?>(null) }
     val links = LocalUriHandler.current
     val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
     var linkFailed by rememberSaveable(kind) { mutableStateOf(false) }
@@ -180,7 +184,7 @@ private fun MyBoxPlanSection(
             Text("연결한 MYBOX 계정의 이용권 종류를 골라 주세요.", color = colors.muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (option in MyBoxPlanKind.entries) {
-                    FilterChip(selected = kind == option, onClick = { kind = option }, label = { Text(option.label) })
+                    FilterChip(selected = kind == option, onClick = { onSelectKind(option) }, label = { Text(option.label) })
                 }
             }
             val selected = kind ?: return

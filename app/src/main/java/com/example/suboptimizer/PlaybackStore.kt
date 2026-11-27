@@ -61,7 +61,10 @@ internal class PlaybackStore(private val dataStore: DataStore<Preferences>, val 
 
     suspend fun record(revision: Long, daily: Map<LocalDate, Long>, today: LocalDate) {
         if (daily.isEmpty()) return
-        val cutoff = historyPeriod.startDate(today)
+        val cutoff = when (service) {
+            CatalogService.SPOTIFY, CatalogService.MILLIE -> today.minusDays(USAGE_INSIGHT_ARCHIVE_DAYS)
+            else -> historyPeriod.startDate(today)
+        }
         dataStore.edit { preferences ->
             if (preferences[enabledKey] != true || preferences[revisionKey] != revision) return@edit
             val totals = decode(preferences).filterKeys { it >= cutoff }.toMutableMap()

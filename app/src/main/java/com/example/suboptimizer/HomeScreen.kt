@@ -5,17 +5,21 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -115,7 +121,8 @@ internal fun HomeScreen(
     state: SavedSubscriptions,
     today: LocalDate,
     coupangDecline: CoupangOrderDecline?,
-    usageDeclines: Map<CatalogService, WeeklyUsageDecline>,
+    insights: List<HomeInsight>,
+    onUsageInsightShown: (Subscription) -> Unit,
     onOpenUsageDetail: (String) -> Unit,
     onReceiptGuide: () -> Unit,
     onAdd: () -> Unit,
@@ -141,7 +148,24 @@ internal fun HomeScreen(
         walletTrigger.reset()
         showWallet = false
     }
+    val listState = rememberLazyListState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val tracked by rememberUpdatedState(insights.filter { it.tracksUsageExposure }.associateBy { it.listKey })
+    val recordShown by rememberUpdatedState(onUsageInsightShown)
+    LaunchedEffect(lifecycle, listState, today) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                layout.visibleItemsInfo.mapNotNull { item ->
+                    if (item.offset < layout.viewportEndOffset && item.offset + item.size > layout.viewportStartOffset) {
+                        tracked[item.key]?.subscription
+                    } else null
+                }
+            }.collect { visible -> visible.forEach(recordShown) }
+        }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -243,18 +267,14 @@ internal fun HomeScreen(
                 ) {
                     item { CoupangOrderInsightCard(coupangDecline, onReceiptGuide) }
                 }
-                for ((service, usageDecline) in usageDeclines) {
-                    val linkedSubscriptions = subscriptions.filter { it.weeklyUsageService() == service }
-                    if (linkedSubscriptions.isEmpty()) continue
-                    val subscriptionId = linkedSubscriptions.singleOrNull()?.id
-                    item {
-                        UsageTrendInsightCard(
-                            service = service,
-                            decline = usageDecline,
-                            actionLabel = if (subscriptionId != null) "자세히 보기" else "내 구독 보기",
-                            onAction = {
-                                if (subscriptionId != null) onOpenUsageDetail(subscriptionId) else onSubscriptions()
-                            }
+                for (insight in insights) {
+                    item(key = insight.listKey) {
+                        ReviewInsightCard(
+                            title = insight.title,
+                            evidence = insight.evidence,
+                            guidance = insight.guidance,
+                            actionLabel = "자세히 보기",
+                            onAction = { onOpenUsageDetail(insight.subscription.id) }
                         )
                     }
                 }
