@@ -92,11 +92,16 @@ class SubscriptionDiscoveryTest {
 
             store.snooze(charge, now)
             val tomorrow = now + TimeUnit.DAYS.toMillis(1)
-            assertTrue(store.snapshot.first().available(emptyList(), tomorrow - 1).isEmpty())
+            val deferred = store.snapshot.first()
+            assertTrue(deferred.available(emptyList(), tomorrow - 1).isEmpty())
+            assertEquals(tomorrow, deferred.reviewable(emptyList(), tomorrow - 1).single().snoozedUntilMillis)
             assertEquals(payment, store.snapshot.first().available(emptyList(), tomorrow).single().payment)
 
             store.dismiss(charge)
-            assertTrue(store.snapshot.first().available(emptyList(), tomorrow).isEmpty())
+            val dismissed = store.snapshot.first()
+            assertTrue(dismissed.available(emptyList(), tomorrow).isEmpty())
+            assertTrue(dismissed.reviewable(emptyList(), tomorrow).single().dismissed)
+            assertTrue(dismissed.reviewable(emptyList(), charge.expiresAtMillis).isEmpty())
         } finally {
             scope.cancel()
         }
@@ -128,6 +133,33 @@ class SubscriptionDiscoveryTest {
             store.setEnabled(false, nextPayment)
             assertNull(store.snapshot.first().enabledSince)
             assertTrue(store.snapshot.first().charges.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearingHistoryKeepsOptInAndIgnoresOldNotifications() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val file = folder.newFile("clear-discovery.preferences_pb").apply { delete() }
+            val store = SubscriptionDiscoveryStore(PreferenceDataStoreFactory.create(scope = scope) { file })
+            val payment = DetectedSubscriptionPayment(CatalogService.NETFLIX, 17000)
+            store.setEnabled(true, 1000)
+            store.record(payment, 1001)
+            store.dismiss(store.snapshot.first().charges.single())
+
+            store.clearHistory(2000)
+            store.record(payment, 1001)
+            assertEquals(2000L, store.snapshot.first().enabledSince)
+            assertTrue(store.snapshot.first().charges.isEmpty())
+
+            store.record(payment, 2001)
+            assertEquals(payment, store.snapshot.first().available(emptyList(), 2001).single().payment)
+
+            store.setEnabled(false)
+            store.clearHistory(3000)
+            assertNull(store.snapshot.first().enabledSince)
         } finally {
             scope.cancel()
         }

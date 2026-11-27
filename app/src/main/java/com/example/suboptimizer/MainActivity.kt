@@ -265,6 +265,7 @@ class MainActivity : ComponentActivity() {
                                     onAnalysis = { page = DashboardPage.ANALYSIS },
                                     onRetry = { loadAttempt++ },
                                     discovery = discovery,
+                                    discoveryHasAccess = notificationAccessGranted,
                                     discoveryWriting = discoveryWriting,
                                     onRegisterDiscovery = { charge ->
                                         initialDiscovery = charge
@@ -273,9 +274,7 @@ class MainActivity : ComponentActivity() {
                                         page = DashboardPage.SUBSCRIPTIONS
                                     },
                                     onDismissDiscovery = ::dismissDiscoveryCharge,
-                                    onSnoozeDiscovery = { charge ->
-                                        updateDiscovery { subscriptionDiscoveryStore.snooze(charge) }
-                                    }
+                                    onSnoozeDiscovery = ::snoozeDiscoveryCharge
                                 )
                             }
                             DashboardPage.PAYMENT_CALENDAR -> PaymentCalendarScreen(
@@ -309,7 +308,11 @@ class MainActivity : ComponentActivity() {
                                         savedSubscriptions = subscriptions,
                                         onRetrySubscriptions = { loadAttempt++ },
                                         initialDiscovery = initialDiscovery,
-                                        onDiscoveryRegistered = ::dismissDiscoveryCharge
+                                        onDiscoveryRegistered = ::dismissDiscoveryCharge,
+                                        discoverySnapshot = discovery,
+                                        discoveryWriting = discoveryWriting,
+                                        onDismissDiscovery = ::dismissDiscoveryCharge,
+                                        onSnoozeDiscovery = ::snoozeDiscoveryCharge
                                     )
                                 } else {
                                     SubscriptionDetailScreen(
@@ -478,7 +481,8 @@ class MainActivity : ComponentActivity() {
                     onSetEnabled = { enabled ->
                         updateDiscovery { subscriptionDiscoveryStore.setEnabled(enabled) }
                     },
-                    onOpenAccess = ::openNotificationAccessFromDetail
+                    onOpenAccess = ::openNotificationAccessFromDetail,
+                    onClearHistory = { updateDiscovery { subscriptionDiscoveryStore.clearHistory() } }
                 )
             }
             item {
@@ -586,6 +590,9 @@ class MainActivity : ComponentActivity() {
 
     private fun dismissDiscoveryCharge(charge: DetectedSubscriptionCharge) =
         updateDiscovery { subscriptionDiscoveryStore.dismiss(charge) }
+
+    private fun snoozeDiscoveryCharge(charge: DetectedSubscriptionCharge) =
+        updateDiscovery { subscriptionDiscoveryStore.snooze(charge) }
 
     private fun updateDiscovery(update: suspend () -> Unit) {
         if (discoveryWriting) return

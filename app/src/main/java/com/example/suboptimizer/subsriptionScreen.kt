@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -44,7 +46,11 @@ internal fun SubscriptionScreen(
     savedSubscriptions: SavedSubscriptions,
     onRetrySubscriptions: () -> Unit,
     initialDiscovery: DetectedSubscriptionCharge? = null,
-    onDiscoveryRegistered: (DetectedSubscriptionCharge) -> Unit = {}
+    onDiscoveryRegistered: (DetectedSubscriptionCharge) -> Unit = {},
+    discoverySnapshot: SubscriptionDiscoverySnapshot? = null,
+    discoveryWriting: Boolean = false,
+    onDismissDiscovery: (DetectedSubscriptionCharge) -> Unit = {},
+    onSnoozeDiscovery: (DetectedSubscriptionCharge) -> Unit = {}
 ) {
     val colors = dashboardColors()
     val context = LocalContext.current
@@ -57,8 +63,7 @@ internal fun SubscriptionScreen(
         })
     }
     var registrationOpenedFromHome by rememberSaveable { mutableStateOf(initiallyShowRegistration || initialDiscovery != null) }
-    var fromDiscovery by rememberSaveable { mutableStateOf(initialDiscovery != null) }
-    val discovery = initialDiscovery.takeIf { fromDiscovery }
+    var discovery by rememberSaveable(stateSaver = discoveryChargeSaver) { mutableStateOf(initialDiscovery) }
     var pickerOpenedFromForm by rememberSaveable { mutableStateOf(false) }
     var serviceName by rememberSaveable { mutableStateOf("") }
     var selectedServiceId by rememberSaveable { mutableStateOf(initialDiscovery?.payment?.service?.id) }
@@ -71,6 +76,8 @@ internal fun SubscriptionScreen(
 
     val subscriptions = (savedSubscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty()
     val loaded = savedSubscriptions is SavedSubscriptions.Loaded
+    var discoveryClock by remember(today, discoverySnapshot) { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { discoveryClock = System.currentTimeMillis() }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteTarget by remember {
@@ -88,7 +95,7 @@ internal fun SubscriptionScreen(
 
     fun resetForm() {
         editingId = null
-        fromDiscovery = false
+        discovery = null
         selectedServiceId = null
         pickerOpenedFromForm = false
         selectedPackage = null
@@ -112,8 +119,8 @@ internal fun SubscriptionScreen(
     }
 
     fun selectService(serviceId: String?) {
-        if (fromDiscovery && selectedServiceId != serviceId) {
-            fromDiscovery = false
+        if (discovery != null && selectedServiceId != serviceId) {
+            discovery = null
             amountText = ""
             cycle = BillingCycle.MONTHLY
         }
@@ -122,11 +129,23 @@ internal fun SubscriptionScreen(
         show(SubscriptionPage.FORM)
     }
 
+    fun openDiscoveredCharge(charge: DetectedSubscriptionCharge) {
+        resetForm()
+        message = null
+        discovery = charge
+        selectedServiceId = charge.payment.service.id
+        amountText = charge.payment.amountWon.toString()
+        cycle = null
+        show(SubscriptionPage.FORM)
+    }
+
     fun backFromEntry() {
         when {
             page == SubscriptionPage.SERVICE_PICKER && pickerOpenedFromForm -> show(SubscriptionPage.FORM)
             page == SubscriptionPage.SERVICE_PICKER && registrationOpenedFromHome -> onBack()
-            page == SubscriptionPage.FORM && fromDiscovery -> onBack()
+            page == SubscriptionPage.FORM && discovery != null -> {
+                if (registrationOpenedFromHome) onBack() else cancelForm()
+            }
             page == SubscriptionPage.FORM && editingId == null -> {
                 pickerOpenedFromForm = false
                 show(SubscriptionPage.SERVICE_PICKER)
@@ -596,6 +615,26 @@ internal fun SubscriptionScreen(
                         MonthlyScheduledPaymentCard(month, moneyFormatter)
                     }
                 } else if (loaded) {
+                    val charges = discoverySnapshot?.reviewable(subscriptions, discoveryClock).orEmpty()
+                    if (charges.isNotEmpty()) {
+                        item(key = "discovery_receipt") {
+                            Column(
+                                modifier = Modifier.padding(bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("미등록 구독 후보", color = colors.text, style = MaterialTheme.typography.titleMedium)
+                                SubscriptionDiscoveryReceipts(
+                                    charges = charges,
+                                    writing = discoveryWriting,
+                                    formattedAmount = { moneyFormatter.format(it) },
+                                    onRegister = ::openDiscoveredCharge,
+                                    onDismiss = onDismissDiscovery,
+                                    onSnooze = onSnoozeDiscovery,
+                                    reviewTimeMillis = discoveryClock
+                                )
+                            }
+                        }
+                    }
                     item {
                         if (subscriptions.isEmpty()) {
                             DashboardCard {

@@ -12,12 +12,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -132,6 +130,7 @@ internal fun HomeScreen(
     onAnalysis: () -> Unit,
     onRetry: () -> Unit,
     discovery: SubscriptionDiscoverySnapshot?,
+    discoveryHasAccess: Boolean,
     discoveryWriting: Boolean,
     onRegisterDiscovery: (DetectedSubscriptionCharge) -> Unit,
     onDismissDiscovery: (DetectedSubscriptionCharge) -> Unit,
@@ -141,7 +140,6 @@ internal fun HomeScreen(
     val money = remember { NumberFormat.getIntegerInstance(Locale.KOREA) }
     val walletTrigger = remember { WalletTapTrigger() }
     var showWallet by remember { mutableStateOf(false) }
-    var discoveryIndex by rememberSaveable { mutableIntStateOf(0) }
     var discoveryClock by remember(today, discovery) { mutableLongStateOf(System.currentTimeMillis()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { discoveryClock = System.currentTimeMillis() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -216,31 +214,31 @@ internal fun HomeScreen(
                 val upcoming = upcomingSubscriptions(subscriptions, today)
                 item {
                     DashboardCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().clickable(
-                                interactionSource = null,
-                                indication = null
-                            ) {
-                                if (walletTrigger.tap(SystemClock.uptimeMillis())) showWallet = true
-                            },
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Column(
+                                modifier = Modifier.weight(1f).clickable(interactionSource = null, indication = null) {
+                                    if (walletTrigger.tap(SystemClock.uptimeMillis())) showWallet = true
+                                },
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
-                                    Text(
-                                        "${money.format(costs.monthlyAverageWon)}원",
-                                        color = colors.text,
-                                        fontSize = 38.sp,
-                                        lineHeight = 45.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                Text("월평균 구독 비용", color = colors.muted, fontSize = 15.sp)
+                                Text(
+                                    "${money.format(costs.monthlyAverageWon)}원",
+                                    color = colors.text,
+                                    fontSize = 38.sp,
+                                    lineHeight = 45.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Box(Modifier.size(width = 64.dp, height = 68.dp)) {
+                                if (!showWallet) WalletReceiptLauncher {
+                                    walletTrigger.reset()
+                                    showWallet = true
                                 }
-                                if (!showWallet) WalletMascot(Modifier.size(48.dp))
                             }
                         }
                         Row(
@@ -278,20 +276,16 @@ internal fun HomeScreen(
                         )
                     }
                 }
-                val charges = discovery?.available(subscriptions, discoveryClock).orEmpty()
+                val charges = discovery.takeIf { discoveryHasAccess }?.available(subscriptions, discoveryClock).orEmpty()
                 if (charges.isNotEmpty()) {
-                    val index = discoveryIndex.coerceAtMost(charges.lastIndex)
-                    val charge = charges[index]
                     item(key = "discovery_receipt") {
-                        SubscriptionDiscoveryHomeCard(
-                            charge = charge,
-                            formattedAmount = money.format(charge.payment.amountWon),
+                        SubscriptionDiscoveryReceipts(
+                            charges = charges,
+                            formattedAmount = { money.format(it) },
                             writing = discoveryWriting,
-                            onRegister = { onRegisterDiscovery(charge) },
-                            onDismiss = { onDismissDiscovery(charge) },
-                            onSnooze = { onSnoozeDiscovery(charge) },
-                            nextLabel = if (charges.size > 1) "${index + 1} / ${charges.size} · 다음 후보 ›" else null,
-                            onNext = { discoveryIndex = (index + 1) % charges.size }
+                            onRegister = onRegisterDiscovery,
+                            onDismiss = onDismissDiscovery,
+                            onSnooze = onSnoozeDiscovery
                         )
                     }
                 }

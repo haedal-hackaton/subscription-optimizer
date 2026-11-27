@@ -93,6 +93,29 @@ class SubscriptionScreenTest {
     }
 
     @Test
+    fun ignoredChargeCanBeReviewedAndRegistrationReturnsToTheList() {
+        val now = System.currentTimeMillis()
+        val charge = DetectedSubscriptionCharge(
+            DetectedSubscriptionPayment(CatalogService.NETFLIX, 17_000), now, dismissed = true
+        )
+        showScreen(
+            emptyList(),
+            discoverySnapshot = SubscriptionDiscoverySnapshot(now, listOf(charge)),
+            onBack = { error("Leaving the subscription list was unexpected") }
+        )
+
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("무시한 후보"))
+        compose.onNodeWithText("무시한 후보").assertIsDisplayed()
+        list.performScrollToNode(hasText("등록하기"))
+        compose.onNodeWithText("등록하기").performClick()
+        compose.onNodeWithText("17000").assertExists()
+        compose.onNodeWithText("월간").assertIsNotSelected()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("내 구독").assertIsDisplayed()
+    }
+
+    @Test
     fun serviceSelectionCanOpenTheCustomEntryForm() {
         showScreen(emptyList())
         compose.onNodeWithText("+ 구독 추가").performClick()
@@ -129,6 +152,7 @@ class SubscriptionScreenTest {
         initiallyShowRegistration: Boolean = false,
         onBack: () -> Unit = {},
         initialDiscovery: DetectedSubscriptionCharge? = null,
+        discoverySnapshot: SubscriptionDiscoverySnapshot? = null,
         onOpenDetail: (String) -> Unit = {}
     ) {
         compose.setContent {
@@ -144,7 +168,8 @@ class SubscriptionScreenTest {
                     store = SubscriptionStore(LocalContext.current),
                     savedSubscriptions = SavedSubscriptions.Loaded(records),
                     onRetrySubscriptions = {},
-                    initialDiscovery = initialDiscovery
+                    initialDiscovery = initialDiscovery,
+                    discoverySnapshot = discoverySnapshot
                 )
             }
         }

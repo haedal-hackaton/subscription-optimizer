@@ -3,13 +3,23 @@ package com.example.suboptimizer
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -20,14 +30,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -36,6 +56,56 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun WalletMascot(modifier: Modifier = Modifier) {
     Image(painterResource(R.drawable.wallet_intro_0), contentDescription = null, modifier = modifier)
+}
+
+@Composable
+internal fun WalletReceiptLauncher(onClick: () -> Unit) {
+    val colors = dashboardColors()
+    val transition = rememberInfiniteTransition(label = "영수증 속 지갑")
+    val peek by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(keyframes {
+            durationMillis = 4800
+            0f at 3120
+            1f at 3650
+            1f at 4320
+            0f at 4800
+        }),
+        label = "지갑 움직임"
+    )
+    Box(
+        Modifier.size(width = 64.dp, height = 68.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "도망가는 지갑 이스터에그 시작" }
+    ) {
+        Surface(
+            modifier = Modifier.align(Alignment.CenterEnd).offset(x = (-6).dp)
+                .size(width = 45.dp, height = 50.dp).rotate(11f),
+            shape = RoundedCornerShape(6.dp),
+            color = colors.tile,
+            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f))
+        ) {
+            Box(Modifier.padding(5.dp).clearAndSetSemantics {}) {
+                Text("– – –", Modifier.align(Alignment.TopCenter), color = colors.muted, fontSize = 10.sp)
+                Text("₩", Modifier.align(Alignment.BottomEnd), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        WalletMascot(
+            Modifier.align(Alignment.CenterStart).size(46.dp).graphicsLayer {
+                translationY = (2.dp.toPx() - 6.dp.toPx() * peek)
+                rotationZ = -12f + 9f * peek
+            }
+        )
+        Surface(
+            modifier = Modifier.align(Alignment.TopEnd).offset(x = (-14).dp, y = 5.dp)
+                .size(width = 11.dp, height = 18.dp).rotate(11f),
+            shape = RoundedCornerShape(8.dp),
+            color = Color.Transparent,
+            border = BorderStroke(2.dp, colors.accent)
+        ) {}
+    }
 }
 
 internal class WalletTapTrigger {

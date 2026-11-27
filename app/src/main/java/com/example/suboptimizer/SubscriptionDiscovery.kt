@@ -95,17 +95,21 @@ internal data class DetectedSubscriptionCharge(
     val snoozedUntilMillis: Long? = null
 ) {
     val expiresAtMillis: Long get() = observedAtMillis + TimeUnit.DAYS.toMillis(30)
+
+    fun isSnoozedAt(nowMillis: Long): Boolean = snoozedUntilMillis?.let { nowMillis < it } == true
 }
 
 internal data class SubscriptionDiscoverySnapshot(
     val enabledSince: Long?,
     val charges: List<DetectedSubscriptionCharge>
 ) {
-    fun available(subscriptions: List<Subscription>, nowMillis: Long): List<DetectedSubscriptionCharge> {
+    fun available(subscriptions: List<Subscription>, nowMillis: Long): List<DetectedSubscriptionCharge> =
+        reviewable(subscriptions, nowMillis).filter { !it.dismissed && !it.isSnoozedAt(nowMillis) }
+
+    fun reviewable(subscriptions: List<Subscription>, nowMillis: Long): List<DetectedSubscriptionCharge> {
         if (enabledSince == null) return emptyList()
         return charges.filter { charge ->
-            !charge.dismissed && nowMillis in charge.observedAtMillis until charge.expiresAtMillis &&
-                (charge.snoozedUntilMillis == null || nowMillis >= charge.snoozedUntilMillis) &&
+            nowMillis in charge.observedAtMillis until charge.expiresAtMillis &&
                 !charge.payment.service.isRegisteredIn(subscriptions)
         }.sortedByDescending { it.observedAtMillis }
     }
@@ -150,6 +154,15 @@ internal class SubscriptionDiscoveryStore(private val dataStore: DataStore<Prefe
                 entries.filterNot { it.payment.service == payment.service } +
                     DetectedSubscriptionCharge(payment, postedAtMillis)
             )
+        }
+    }
+
+    suspend fun clearHistory(nowMillis: Long = System.currentTimeMillis()) {
+        dataStore.edit { preferences ->
+            preferences[enabledKey]?.let { enabledSince ->
+                preferences[enabledKey] = maxOf(enabledSince, nowMillis)
+            }
+            preferences.remove(chargesKey)
         }
     }
 
