@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -121,7 +122,7 @@ internal fun HomeScreen(
     coupangDecline: CoupangOrderDecline?,
     insights: List<HomeInsight>,
     onUsageInsightShown: (Subscription) -> Unit,
-    onOpenUsageDetail: (String) -> Unit,
+    onOpenSubscription: (String) -> Unit,
     onReceiptGuide: () -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
@@ -272,7 +273,7 @@ internal fun HomeScreen(
                             evidence = insight.evidence,
                             guidance = insight.guidance,
                             actionLabel = "자세히 보기",
-                            onAction = { onOpenUsageDetail(insight.subscription.id) }
+                            onAction = { onOpenSubscription(insight.subscription.id) }
                         )
                     }
                 }
@@ -303,7 +304,7 @@ internal fun HomeScreen(
                             }
                             for ((index, subscription) in upcoming.take(3).withIndex()) {
                                 if (index > 0) HorizontalDivider(color = colors.tile)
-                                PaymentRow(subscription, today, money, colors)
+                                PaymentRow(subscription, today, money, colors) { onOpenSubscription(subscription.id) }
                             }
                             if (upcoming.size > 3) {
                                 TextButton(onClick = onSubscriptions, modifier = Modifier.align(Alignment.End)) {
@@ -331,9 +332,9 @@ internal fun HomeScreen(
                     ) {
                         IconBadge(DashboardGlyph.CHART, colors, 44)
                         Column(Modifier.weight(1f)) {
-                            Text("연결 앱 사용 분석", fontWeight = FontWeight.Bold)
+                            Text("구독한 앱, 얼마나 사용했을까요?", fontWeight = FontWeight.Bold)
                             Text(
-                                "연결 앱의 전면 사용 기록을 확인하세요.",
+                                "연결 앱의 7일·30일 사용 기록을 확인하세요.",
                                 color = colors.muted,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -365,11 +366,25 @@ internal fun ReviewInsightCard(
         contentColor = foreground
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("절약 인사이트", color = muted, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DashboardIcon(DashboardGlyph.SPARKLE, muted)
+                Text("절약 인사이트", Modifier.weight(1f), color = muted, fontWeight = FontWeight.SemiBold)
+                Surface(shape = CircleShape, color = foreground.copy(alpha = 0.14f), contentColor = foreground) {
+                    Text("검토 추천", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(evidence, style = MaterialTheme.typography.bodyMedium)
             Text(guidance, color = muted, style = MaterialTheme.typography.bodySmall)
-            TextButton(onClick = onAction, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) {
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(contentColor = foreground)
+            ) {
                 Text("$actionLabel ›")
             }
         }
@@ -481,13 +496,17 @@ private fun PaymentRow(
     subscription: Subscription,
     today: LocalDate,
     money: NumberFormat,
-    colors: DashboardColors
+    colors: DashboardColors,
+    onOpen: () -> Unit
 ) {
     val date = subscription.nextPaymentDate
     val daysLeft = ChronoUnit.DAYS.between(today, date)
     val cycle = if (subscription.billingCycle == BillingCycle.MONTHLY) "월간 결제" else "연간 결제"
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = "구독 상세 보기", onClick = onOpen)
+            .heightIn(min = 54.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -510,6 +529,7 @@ private fun PaymentRow(
                 style = MaterialTheme.typography.labelMedium
             )
         }
+        DashboardIcon(DashboardGlyph.ARROW, colors.accent)
     }
 }
 
@@ -522,7 +542,7 @@ internal fun IconBadge(glyph: DashboardGlyph, colors: DashboardColors, diameter:
     }
 }
 
-internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK, MORE, SAVINGS }
+internal enum class DashboardGlyph { HOME, CARD, WALLET, CALENDAR, CHART, SETTINGS, ADD, ARROW, BACK, MORE, SAVINGS, SPARKLE }
 
 @Composable
 internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: String? = null) {
@@ -573,6 +593,10 @@ internal fun DashboardIcon(glyph: DashboardGlyph, color: Color, description: Str
                     drawCircle(color, radius = 1.6f, center = Offset(12f, 12f))
                     drawCircle(color, radius = 1.6f, center = Offset(12f, 18f))
                 }
+                DashboardGlyph.SPARKLE -> outline(
+                    color, 12f, 3f, 14.5f, 9.5f, 21f, 12f, 14.5f, 14.5f, 12f, 21f,
+                    9.5f, 14.5f, 3f, 12f, 9.5f, 9.5f, 12f, 3f
+                )
                 DashboardGlyph.SAVINGS -> {
                     val bulb = Path().apply {
                         moveTo(9f, 17f)

@@ -1,6 +1,7 @@
 package com.example.suboptimizer
 
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
@@ -13,13 +14,25 @@ internal sealed interface SavedSubscriptions {
 
 internal data class SubscriptionCosts(val annualWon: BigDecimal, val monthlyAverageWon: BigDecimal)
 
+private val monthsInYear = BigDecimal.valueOf(12L)
+
+private fun Subscription.annualCostWon(): BigDecimal {
+    val amount = BigDecimal.valueOf(amountWon)
+    return if (billingCycle == BillingCycle.MONTHLY) amount * monthsInYear else amount
+}
+
 internal fun subscriptionCosts(subscriptions: List<Subscription>): SubscriptionCosts {
-    val monthsInYear = BigDecimal.valueOf(12L)
-    val annual = subscriptions.fold(BigDecimal.ZERO) { total, subscription ->
-        val amount = BigDecimal.valueOf(subscription.amountWon)
-        total + if (subscription.billingCycle == BillingCycle.MONTHLY) amount * monthsInYear else amount
-    }
+    val annual = subscriptions.sumOf { it.annualCostWon() }
     return SubscriptionCosts(annual, annual.divide(monthsInYear, 0, RoundingMode.HALF_UP))
+}
+
+internal fun subscriptionSpendingShares(subscriptions: List<Subscription>): List<Pair<Subscription, Double>> {
+    val costs = subscriptions.filter { it.amountWon > 0 }.map { it to it.annualCostWon() }
+    if (costs.isEmpty()) return emptyList()
+    val total = costs.sumOf { it.second }
+    return costs.sortedByDescending { it.second }.map { (subscription, amount) ->
+        subscription to amount.divide(total, MathContext.DECIMAL64).toDouble()
+    }
 }
 
 internal fun upcomingSubscriptions(subscriptions: List<Subscription>, today: LocalDate): List<Subscription> =

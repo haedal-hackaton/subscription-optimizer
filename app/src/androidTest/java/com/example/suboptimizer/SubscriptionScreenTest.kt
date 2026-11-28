@@ -147,12 +147,27 @@ class SubscriptionScreenTest {
         compose.onNodeWithText("지난 결제일").assertDoesNotExist()
     }
 
+    @Test
+    fun nextPaymentAndAnalysisShortcutsOpenTheirDestinations() {
+        val netflix = Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, today.plusDays(1))
+        var opened: String? = null
+        var openedAnalysis = false
+        showScreen(listOf(netflix), onOpenAnalysis = { openedAnalysis = true }) { opened = it }
+
+        compose.onNodeWithText("11.23 · Netflix").performClick()
+        compose.runOnIdle { assertEquals(netflix.id, opened) }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("구독 사용 분석 보기"))
+        compose.onNodeWithText("구독 사용 분석 보기").performClick()
+        compose.runOnIdle { assertEquals(true, openedAnalysis) }
+    }
+
     private fun showScreen(
         records: List<Subscription>,
         initiallyShowRegistration: Boolean = false,
         onBack: () -> Unit = {},
         initialDiscovery: DetectedSubscriptionCharge? = null,
         discoverySnapshot: SubscriptionDiscoverySnapshot? = null,
+        onOpenAnalysis: () -> Unit = {},
         onOpenDetail: (String) -> Unit = {}
     ) {
         compose.setContent {
@@ -160,6 +175,7 @@ class SubscriptionScreenTest {
                 SubscriptionScreen(
                     onBack = onBack,
                     onOpenDetail = onOpenDetail,
+                    onOpenAnalysis = onOpenAnalysis,
                     initiallyShowRegistration = initiallyShowRegistration,
                     onRegistrationVisibilityChanged = {},
                     onWriteInProgressChanged = {},

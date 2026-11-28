@@ -1,6 +1,7 @@
 package com.example.suboptimizer
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +40,12 @@ internal val servicePickerRows: List<List<CatalogService>> =
         .chunked(2)
 
 @Composable
-internal fun SubscriptionSummaryCard(monthlyCost: String, nextSubscription: Subscription?) {
+internal fun SubscriptionSummaryCard(
+    monthlyCost: String,
+    nextSubscription: Subscription?,
+    enabled: Boolean,
+    onOpenDetail: (String) -> Unit
+) {
     val colors = dashboardColors()
     DashboardCard {
         Row(
@@ -50,7 +57,15 @@ internal fun SubscriptionSummaryCard(monthlyCost: String, nextSubscription: Subs
                 Text(monthlyCost, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("연간 결제액은 월 단위로 환산", color = colors.muted, style = MaterialTheme.typography.bodySmall)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val openNextPayment = if (nextSubscription != null) {
+                Modifier.clip(MaterialTheme.shapes.medium).clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = "다음 결제 구독 상세 보기",
+                    onClick = { onOpenDetail(nextSubscription.id) }
+                )
+            } else Modifier
+            Column(Modifier.weight(1f).then(openNextPayment), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("다음 결제 예정", color = colors.muted, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     nextSubscription?.let { "${it.nextPaymentDate.format(subscriptionShortDate)} · ${it.serviceName}" } ?: "예정 없음",
@@ -63,23 +78,28 @@ internal fun SubscriptionSummaryCard(monthlyCost: String, nextSubscription: Subs
 }
 
 @Composable
-internal fun SubscriptionOverviewTabs(showMonthlySpending: Boolean, enabled: Boolean, onSelect: (Boolean) -> Unit) {
+internal fun <T> DashboardTabs(
+    options: List<Pair<T, String>>,
+    selected: T,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit
+) {
     val colors = dashboardColors()
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (monthly in listOf(false, true)) {
-            val selected = monthly == showMonthlySpending
+        for ((option, label) in options) {
+            val active = option == selected
             Surface(
                 modifier = Modifier.weight(1f),
                 shape = CircleShape,
-                color = if (selected) colors.accent else colors.surface,
-                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else colors.muted
+                color = if (active) colors.accent else colors.surface,
+                contentColor = if (active) MaterialTheme.colorScheme.onPrimary else colors.muted
             ) {
                 Box(
-                    Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(monthly) })
+                    Modifier.selectable(active, enabled = enabled, role = Role.Tab, onClick = { onSelect(option) })
                         .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(if (monthly) "월별 지출" else "구독 목록", style = MaterialTheme.typography.titleSmall)
+                    Text(label, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

@@ -37,6 +37,7 @@ private enum class SubscriptionPage { LIST, SERVICE_PICKER, FORM }
 internal fun SubscriptionScreen(
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit,
+    onOpenAnalysis: () -> Unit,
     initiallyShowRegistration: Boolean,
     onRegistrationVisibilityChanged: (Boolean) -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
@@ -580,9 +581,15 @@ internal fun SubscriptionScreen(
                             is SavedSubscriptions.Loaded -> {
                                 SubscriptionSummaryCard(
                                     monthlyCost = "${moneyFormatter.format(costs.monthlyAverageWon)}원",
-                                    nextSubscription = upcoming.firstOrNull()
+                                    nextSubscription = upcoming.firstOrNull(),
+                                    enabled = !busy,
+                                    onOpenDetail = onOpenDetail
                                 )
-                                SubscriptionOverviewTabs(showMonthlySpending, enabled = !busy) {
+                                DashboardTabs(
+                                    options = listOf(false to "구독 목록", true to "월별 지출"),
+                                    selected = showMonthlySpending,
+                                    enabled = !busy
+                                ) {
                                     showMonthlySpending = it
                                 }
                             }
@@ -676,6 +683,16 @@ internal fun SubscriptionScreen(
                             },
                             onDelete = { deleteTarget = subscription }
                         )
+                    }
+                    if (subscriptions.isNotEmpty()) {
+                        item {
+                            SubscriptionActionRow(
+                                title = "구독 사용 분석 보기",
+                                enabled = !busy,
+                                onClick = onOpenAnalysis,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }

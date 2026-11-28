@@ -2,10 +2,12 @@ package com.example.suboptimizer
 
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,11 +21,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.Locale
 
 @Composable
 internal fun UsageAnalysisScreen(
@@ -43,10 +49,24 @@ internal fun UsageAnalysisScreen(
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
     val records = (subscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty()
     val linked = remember(records) { records.mapNotNull { it.appPackageName?.takeIf(String::isNotBlank) }.distinct() }
-    val observedCounts = remember(snapshot, linked, historyByPackage, period) {
+    val usageSummaries = remember(snapshot, linked, historyByPackage, period) {
         if (snapshot == null) emptyMap() else linked.associateWith { packageName ->
-            observedUsagePeriod(snapshot, packageName, historyByPackage[packageName].orEmpty(), period).observedDays
+            observedUsagePeriod(snapshot, packageName, historyByPackage[packageName].orEmpty(), period)
         }
+    }
+    val observedCounts = remember(usageSummaries) { usageSummaries.mapValues { it.value.observedDays } }
+    val spendingShares = remember(records) { subscriptionSpendingShares(records).map { it.first.serviceName to it.second } }
+    val videoShares = remember(usageSummaries) {
+        val observedVideo = usageSummaries.mapNotNull { (packageName, summary) ->
+            val service = CatalogService.forPackage(packageName)
+            val name = when (service) {
+                CatalogService.YOUTUBE_PREMIUM, CatalogService.NETFLIX, CatalogService.TVING -> service.app?.displayName
+                else -> null
+            } ?: return@mapNotNull null
+            summary.totalMillis?.takeIf { it > 0L }?.let { name to it }
+        }
+        val total = observedVideo.sumOf { it.second.toDouble() }
+        observedVideo.sortedByDescending { it.second }.map { (name, millis) -> name to millis / total }
     }
     val linksToCheck = remember(context, snapshot, linked) {
         if (snapshot == null) emptySet() else linked.filterTo(mutableSetOf()) { packageName ->
@@ -65,19 +85,18 @@ internal fun UsageAnalysisScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { DashboardPageHeader("사용 분석") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DashboardPageHeader("사용 분석")
+                Text("연결한 앱의 사용 기록과 구독 비용을 살펴보세요.", color = colors.muted)
+            }
+        }
+        item {
+            DashboardTabs(UsagePeriod.entries.map { it to "최근 ${it.days}일" }, selected = period) { period = it }
+        }
         item {
             DashboardCard {
                 Text("연결 앱 사용 기록", style = MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (option in UsagePeriod.entries) {
-                        FilterChip(
-                            selected = period == option,
-                            onClick = { period = option },
-                            label = { Text("${option.days}일") }
-                        )
-                    }
-                }
                 when (usageState) {
                     UsageQueryState.Loading -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -131,6 +150,11 @@ internal fun UsageAnalysisScreen(
                         UsageDaysChart(records, period, usageState, observedCounts, linksToCheck)
                     }
                 }
+                if (spendingShares.isNotEmpty()) {
+                    item {
+                        UsageDistributionCard("월간 구독 지출 비중", "월 환산", spendingShares)
+                    }
+                }
                 if (linked.isEmpty()) {
                     item {
                         DashboardCard(containerColor = colors.tile) {
@@ -148,6 +172,16 @@ internal fun UsageAnalysisScreen(
                         collapsedStatus = usageStatus(packageName, usageState, observedCounts, linksToCheck),
                         onToggle = { expandedPackage = if (expanded) null else packageName }
                     ) { LinkedAppUsage(packageName, usageState, historyByPackage[packageName].orEmpty(), period) }
+                }
+                if (videoShares.isNotEmpty()) {
+                    item {
+                        UsageDistributionCard(
+                            title = "동영상 앱 사용 비중",
+                            ringLabel = "${period.days}일",
+                            shares = videoShares,
+                            subtitle = "연결한 동영상 앱의 관측된 전면 사용 시간 기준"
+                        )
+                    }
                 }
             }
         }
@@ -209,31 +243,90 @@ private fun UsageDaysChart(
     observedCounts: Map<String, Int>,
     linksToCheck: Set<String>
 ) {
-    val colors = dashboardColors()
-    DashboardCard {
-        Text("구독별 이용일 수", style = MaterialTheme.typography.titleMedium)
-        Text("최근 ${period.days}일 · 연결 앱 전면 사용이 관측된 날짜", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+    val surface = MaterialTheme.colorScheme.inverseSurface
+    val foreground = MaterialTheme.colorScheme.inverseOnSurface
+    val muted = foreground.copy(alpha = 0.78f)
+    DashboardCard(containerColor = surface) {
+        Text("구독별 이용일 수", color = foreground, style = MaterialTheme.typography.titleMedium)
+        Text("최근 ${period.days}일 · 연결 앱 전면 사용이 관측된 날짜", color = muted, style = MaterialTheme.typography.bodySmall)
         for (record in records) {
             val status = usageStatus(record.appPackageName, usageState, observedCounts, linksToCheck)
             val days = observedCounts[record.appPackageName] ?: 0
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(record.serviceName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(record.serviceName, Modifier.weight(1f), color = foreground, style = MaterialTheme.typography.bodyMedium)
                 if (status != null) {
-                    Text(status, color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                    Text(status, color = muted, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Canvas(Modifier.width(84.dp).height(8.dp)) {
                         val step = size.width / period.days
                         val gap = minOf(1.5.dp.toPx(), step / 3)
                         for (index in 0 until period.days) {
                             drawRoundRect(
-                                color = if (index < days) colors.accent else colors.tile,
+                                color = if (index < days) foreground else foreground.copy(alpha = 0.22f),
                                 topLeft = Offset(index * step, 0f),
                                 size = Size(step - gap, size.height),
                                 cornerRadius = CornerRadius(gap)
                             )
                         }
                     }
-                    Text("${days}일", color = colors.text, style = MaterialTheme.typography.labelLarge)
+                    Text("${days}일", color = foreground, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageDistributionCard(
+    title: String,
+    ringLabel: String,
+    shares: List<Pair<String, Double>>,
+    subtitle: String? = null
+) {
+    val colors = dashboardColors()
+    val palette = listOf(colors.accent, Color(0xFF16897D), Color(0xFFC47D26), Color(0xFF906AC4), Color(0xFF69849E))
+    val shownShares = if (shares.size > palette.size) {
+        val other = shares.drop(palette.size - 1)
+        shares.take(palette.size - 1) + ("그 외 ${other.size}개" to other.sumOf { it.second })
+    } else shares
+    val percent = remember { NumberFormat.getPercentInstance(Locale.KOREA).apply { maximumFractionDigits = 1 } }
+    DashboardCard {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        subtitle?.let { Text(it, color = colors.muted, style = MaterialTheme.typography.bodySmall) }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val ringWidth = 12.dp.toPx()
+                    val inset = ringWidth / 2
+                    val ringSize = Size(size.width - ringWidth, size.height - ringWidth)
+                    var start = -90f
+                    shownShares.forEachIndexed { index, (_, share) ->
+                        val degrees = (share * 360).toFloat()
+                        drawArc(
+                            color = palette[index],
+                            startAngle = start,
+                            sweepAngle = degrees,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = ringSize,
+                            style = Stroke(ringWidth)
+                        )
+                        start += degrees
+                    }
+                }
+                Text(ringLabel, color = colors.muted, style = MaterialTheme.typography.labelMedium)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shownShares.forEachIndexed { index, (name, share) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(palette[index], CircleShape))
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(percent.format(share), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

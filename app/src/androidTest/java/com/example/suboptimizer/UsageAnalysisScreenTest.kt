@@ -47,10 +47,11 @@ class UsageAnalysisScreenTest {
         }
 
         val list = compose.onNode(hasScrollAction())
-        list.performScrollToNode(hasText("YouTube"))
+        val youtubeCard = hasText("YouTube") and hasClickAction()
+        list.performScrollToNode(youtubeCard)
         compose.onNodeWithText("0시간 3분 0초").assertDoesNotExist()
         compose.onNodeWithText("0시간 5분 0초").assertDoesNotExist()
-        compose.onNodeWithText("YouTube").performClick()
+        compose.onNode(youtubeCard).performClick()
         compose.onNodeWithText("최근 7일 전면 사용 합계 (조회 기록 기준)").assertExists()
         list.performScrollToNode(hasText("0시간 3분 0초"))
         compose.onNodeWithText("0시간 3분 0초").assertIsDisplayed()
@@ -86,13 +87,14 @@ class UsageAnalysisScreenTest {
             }
         }
 
-        compose.onNodeWithText("30일").performClick()
+        compose.onNodeWithText("최근 30일").performClick()
         val list = compose.onNode(hasScrollAction())
         list.performScrollToNode(hasText("구독별 이용일 수"))
         compose.onNodeWithText("최근 30일 · 연결 앱 전면 사용이 관측된 날짜").assertExists()
         compose.onNodeWithText("1일").assertExists()
-        list.performScrollToNode(hasText("YouTube"))
-        compose.onNodeWithText("YouTube").performClick()
+        val youtubeCard = hasText("YouTube") and hasClickAction()
+        list.performScrollToNode(youtubeCard)
+        compose.onNode(youtubeCard).performClick()
         list.performScrollToNode(hasText("사용이 관측된 날 · 1일"))
         compose.onNodeWithText("0시간 3분 0초").assertExists()
         compose.onNodeWithText(earlier.toString()).assertDoesNotExist()

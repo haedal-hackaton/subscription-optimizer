@@ -28,6 +28,18 @@ class SubscriptionOverviewTest {
     }
 
     @Test
+    fun spendingShareComparesMonthlyAndAnnualPlansOnTheSameBasis() {
+        val monthly = subscription(3_000, BillingCycle.MONTHLY)
+        val annual = subscription(12_000, BillingCycle.YEARLY)
+
+        assertEquals(
+            listOf(monthly to 0.75, annual to 0.25),
+            subscriptionSpendingShares(listOf(annual, monthly))
+        )
+        assertEquals(emptyList<Pair<Subscription, Double>>(), subscriptionSpendingShares(emptyList()))
+    }
+
+    @Test
     fun includesTodaySortsAndDoesNotProjectOverdueDates() {
         val next = subscription(1000, BillingCycle.MONTHLY, today.plusDays(2))
         val dueToday = subscription(12000, BillingCycle.YEARLY, today)

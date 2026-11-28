@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
-                                    onOpenUsageDetail = { openDetail(it, DashboardPage.HOME) },
+                                    onOpenSubscription = { openDetail(it, DashboardPage.HOME) },
                                     onReceiptGuide = ::openCoupangReceiptGuide,
                                     onAdd = {
                                         openRegistration = true
@@ -296,6 +296,7 @@ class MainActivity : ComponentActivity() {
                                             page = DashboardPage.HOME
                                         },
                                         onOpenDetail = { openDetail(it, DashboardPage.SUBSCRIPTIONS) },
+                                        onOpenAnalysis = { page = DashboardPage.ANALYSIS },
                                         initiallyShowRegistration = openRegistration,
                                         onRegistrationVisibilityChanged = { visible ->
                                             openRegistration = visible
