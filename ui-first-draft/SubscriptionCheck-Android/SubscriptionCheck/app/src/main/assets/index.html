@@ -1023,7 +1023,7 @@ function itemView(kind,r){
  const usage=kind==='usage', days=period;
  const c=catalogue[r.icon];const originalExtras=usage?({'24-55':['청취 파일 가져오기 예시','24-56'],'24-57':['이용 내역 직접 입력','24-58'],'24-59':['이용 내역 직접 입력','24-60'],'24-61':['이용 내역 직접 입력','24-62'],'405-73':['권한 및 기록이 없는 경우','405-77']}[c.evidence]):null;
  if(usage){
-  box([], '<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">사용 분석 · '+htmlEscape(costLine(r))+'</p>'+permissionNotice()+analysisDetail(r,days)+button('최근 7일','period7',days===7?'primary':'')+button('최근 30일','period30',days===30?'primary':'')+button('이용 기준과 자료 보기',route('source',r.id))+(originalExtras?button(originalExtras[0],originalExtras[1]):'')+button('구독 상세로',route('detail',r.id)));return;
+  box([], '<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">사용 분석 · '+htmlEscape(costLine(r))+'</p>'+permissionNotice()+analysisDetail(r,days)+button('이용 기준과 자료 보기',route('source',r.id))+(originalExtras?button(originalExtras[0],originalExtras[1]):'')+button('구독 상세로',route('detail',r.id)));return;
  }
  box([16,45,358,809],'<h2>'+htmlEscape(r.name)+'</h2><p class="kicker">'+(usage?'사용 분석':'절약 추천')+'</p><div class="card"><strong>'+htmlEscape(costLine(r))+'</strong><p>최근 '+days+'일 · '+htmlEscape(evidence(r,days))+'</p></div>'+
  (saving(r)?muted('월 환산 '+won(r.previousAnnual/12)+' → '+won(annualCost(r)/12)+' · 연간 예상 절약액 '+won(saving(r))):'')+
