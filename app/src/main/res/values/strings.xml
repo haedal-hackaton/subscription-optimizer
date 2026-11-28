@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">SubOptimizer</string>
-    <string name="coupang_notification_listener">SubOptimizer 알림·재생 감지</string>
+    <string name="app_name">서브캐치</string>
+    <string name="coupang_notification_listener">서브캐치 알림·재생 감지</string>
 </resources>

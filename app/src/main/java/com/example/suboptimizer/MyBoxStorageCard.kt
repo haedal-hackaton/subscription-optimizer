@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -291,7 +292,10 @@ private fun MyBoxConnectionDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MYBOX 웹에서 설정 → 계정 및 개인 액세스 토큰 관리 → 토큰 생성을 눌러 복사해 주세요.")
-                Text("MYBOX 토큰으로 파일도 관리할 수 있어요. SubOptimizer는 용량만 조회하고 토큰은 이 기기에 암호화해 보관해요.")
+                Text(
+                    "MYBOX 토큰으로 파일도 관리할 수 있어요. ${stringResource(R.string.app_name)}는 용량만 조회하고 " +
+                        "토큰은 이 기기에 암호화해 보관해요."
+                )
                 if (replacing) Text("새 연결에 성공하면 공식 조회 기록을 새로 시작해요.")
                 TextButton(enabled = !busy, onClick = {
                     linkFailed = runCatching { links.openUri("https://mybox.naver.com/") }.isFailure

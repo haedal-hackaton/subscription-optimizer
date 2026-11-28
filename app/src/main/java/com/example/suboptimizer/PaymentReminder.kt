@@ -43,7 +43,7 @@ object PaymentReminder {
         }
 
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            return "기기 설정에서 SubOptimizer 알림을 허용해 주세요."
+            return "기기 설정에서 ${context.getString(R.string.app_name)} 알림을 허용해 주세요."
         }
 
         val systemManager = context.getSystemService(NotificationManager::class.java)
@@ -65,7 +65,7 @@ object PaymentReminder {
                 context = context,
                 id = TEST_NOTIFICATION_ID,
                 tag = null,
-                title = "SubOptimizer 테스트 알림",
+                title = "${context.getString(R.string.app_name)} 테스트 알림",
                 text = "알림 표시 확인용입니다. 실제 결제 안내가 아닙니다."
             )
         ) {

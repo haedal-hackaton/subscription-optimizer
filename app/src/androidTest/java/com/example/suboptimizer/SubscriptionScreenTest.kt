@@ -1,5 +1,7 @@
 package com.example.suboptimizer
 
+import android.view.View
+import android.widget.DatePicker
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,9 +13,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.UiController
+import androidx.test.espresso.ViewAction
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.suboptimizer.ui.theme.SubOptimizerTheme
 import java.time.LocalDate
+import org.hamcrest.Matcher
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +140,38 @@ class SubscriptionScreenTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("기타 서비스"))
         compose.onNodeWithText("기타 서비스").performClick()
         compose.onNodeWithText("서비스명").assertExists()
+    }
+
+    @Test
+    fun paymentCalendarKeepsTheExistingDateOnCancelAndUsesTheConfirmedDay() {
+        val registered = today.plusDays(1)
+        val selected = LocalDate.of(2027, 1, 1)
+        val netflix = Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, registered)
+        showScreen(listOf(netflix))
+        compose.onNodeWithContentDescription("Netflix 구독 관리").performClick()
+        compose.onNodeWithText("수정").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(registered.toString()))
+
+        compose.onNodeWithText(registered.toString()).performClick()
+        changeCalendarDay(selected)
+        onView(withId(android.R.id.button2)).perform(click())
+        compose.onNodeWithText(registered.toString()).assertIsDisplayed()
+
+        compose.onNodeWithText(registered.toString()).performClick()
+        changeCalendarDay(selected)
+        onView(withId(android.R.id.button1)).perform(click())
+        compose.onNodeWithText(selected.toString()).assertIsDisplayed()
+    }
+
+    private fun changeCalendarDay(date: LocalDate) {
+        onView(isAssignableFrom(DatePicker::class.java)).perform(object : ViewAction {
+            override fun getConstraints(): Matcher<View> = isAssignableFrom(DatePicker::class.java)
+            override fun getDescription(): String = "select calendar day $date"
+            override fun perform(uiController: UiController, view: View) {
+                (view as DatePicker).updateDate(date.year, date.monthValue - 1, date.dayOfMonth)
+                uiController.loopMainThreadUntilIdle()
+            }
+        })
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.time.LocalDate
@@ -99,7 +100,7 @@ internal fun PlaybackCard(
             if (snapshot.settings.enabled) {
                 Text(
                     when {
-                        !accessGranted -> "기기 설정에서 SubOptimizer에 알림 접근을 허용해 주세요."
+                        !accessGranted -> "기기 설정에서 ${stringResource(R.string.app_name)}에 알림 접근을 허용해 주세요."
                         status == PlaybackStatus.PLAYING -> "이 기기에서 $name 재생을 감지하고 있어요."
                         status == PlaybackStatus.READY -> "$name 재생을 기다리고 있어요."
                         status == PlaybackStatus.UNAVAILABLE -> "현재 재생 상태를 읽거나 저장할 수 없어요."

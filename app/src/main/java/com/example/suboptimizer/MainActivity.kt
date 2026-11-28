@@ -670,7 +670,11 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "기기 설정에서 SubOptimizer 알림을 확인해 주세요.", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "기기 설정에서 ${getString(R.string.app_name)} 알림을 확인해 주세요.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -693,10 +697,11 @@ class MainActivity : ComponentActivity() {
             usageHistory = if (result is UsageQueryState.Available) {
                 try {
                     withContext(Dispatchers.IO) {
-                        val packages = subscriptionStore.subscriptions.first()
+                        val linkedPackages = subscriptionStore.subscriptions.first()
                             .mapNotNull { it.appPackageName?.takeIf(String::isNotBlank) }
                             .toSet()
-                        usageHistoryStore.record(result.snapshot, packages)
+                        val devicePackages = findLaunchableApps(applicationContext).map { it.packageName }
+                        usageHistoryStore.record(result.snapshot, linkedPackages + devicePackages)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

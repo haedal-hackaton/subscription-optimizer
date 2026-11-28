@@ -1,7 +1,9 @@
 package com.example.suboptimizer
 
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -10,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,14 +25,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun UsageAnalysisScreen(
@@ -47,8 +56,21 @@ internal fun UsageAnalysisScreen(
     val snapshot = (usageState as? UsageQueryState.Available)?.snapshot
     var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
+    val deviceUsageRows = rememberDeviceUsageRows(snapshot, period, historyByPackage)
     val records = (subscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty()
     val linked = remember(records) { records.mapNotNull { it.appPackageName?.takeIf(String::isNotBlank) }.distinct() }
+    var linkedAppNames by remember(context, linked, snapshot) { mutableStateOf(emptyMap<String, String>()) }
+    LaunchedEffect(context, linked, snapshot) {
+        linkedAppNames = withContext(Dispatchers.IO) {
+            linked.associateWith { packageName ->
+                try {
+                    linkedAppDisplayName(context, packageName)
+                } catch (_: SecurityException) {
+                    packageName
+                }
+            }
+        }
+    }
     val usageSummaries = remember(snapshot, linked, historyByPackage, period) {
         if (snapshot == null) emptyMap() else linked.associateWith { packageName ->
             observedUsagePeriod(snapshot, packageName, historyByPackage[packageName].orEmpty(), period)
@@ -88,7 +110,7 @@ internal fun UsageAnalysisScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 DashboardPageHeader("사용 분석")
-                Text("연결한 앱의 사용 기록과 구독 비용을 살펴보세요.", color = colors.muted)
+                Text("이 기기의 앱 사용 기록과 구독 비용을 살펴보세요.", color = colors.muted)
             }
         }
         item {
@@ -163,7 +185,9 @@ internal fun UsageAnalysisScreen(
                     }
                 }
                 items(linked, key = { "linked:$it" }) { packageName ->
-                    val name = CatalogService.forPackage(packageName)?.app?.displayName ?: packageName
+                    val name = linkedAppNames[packageName]
+                        ?: CatalogService.forPackage(packageName)?.app?.displayName
+                        ?: packageName
                     val expanded = expandedPackage == packageName
                     UsageCard(
                         title = name,
@@ -186,6 +210,9 @@ internal fun UsageAnalysisScreen(
             }
         }
 
+        item {
+            DeviceUsageCard(usageState, period, deviceUsageRows)
+        }
         item {
             Text("오늘 전면 사용 앱", style = MaterialTheme.typography.titleLarge, color = colors.text)
             if (snapshot != null) {
@@ -212,6 +239,118 @@ internal fun UsageAnalysisScreen(
                 color = colors.muted,
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+    }
+}
+
+internal data class ObservedDeviceAppUsage(
+    val app: CatalogApp,
+    val totalMillis: Long,
+    val observedDays: Int
+)
+
+internal fun rankedDeviceUsage(
+    launchableApps: List<CatalogApp>,
+    snapshot: UsageSnapshot,
+    historyByPackage: Map<String, List<ObservedUsageDay>>,
+    period: UsagePeriod
+): List<ObservedDeviceAppUsage> = launchableApps.mapNotNull { app ->
+    val pkg = app.packageName
+    val summary = observedUsagePeriod(snapshot, pkg, historyByPackage[pkg].orEmpty(), period)
+    val total = summary.totalMillis?.takeIf { it > 0L } ?: return@mapNotNull null
+    ObservedDeviceAppUsage(app, total, summary.observedDays)
+}.sortedByDescending { it.totalMillis }.take(15)
+
+private data class DeviceUsageRow(val observed: ObservedDeviceAppUsage, val icon: ImageBitmap?)
+
+@Composable
+private fun rememberDeviceUsageRows(
+    snapshot: UsageSnapshot?,
+    period: UsagePeriod,
+    historyByPackage: Map<String, List<ObservedUsageDay>>
+): Result<List<DeviceUsageRow>>? {
+    val context = LocalContext.current.applicationContext
+    var rows by remember(context, snapshot, historyByPackage, period) {
+        mutableStateOf<Result<List<DeviceUsageRow>>?>(null)
+    }
+    LaunchedEffect(context, snapshot, historyByPackage, period) {
+        if (snapshot != null) {
+            rows = withContext(Dispatchers.IO) {
+                runCatching {
+                    val apps = findLaunchableApps(context)
+                    rankedDeviceUsage(apps, snapshot, historyByPackage, period).map { usage ->
+                        val icon = try {
+                            context.packageManager.getApplicationIcon(usage.app.packageName)
+                                .toBitmap(96, 96).asImageBitmap()
+                        } catch (_: PackageManager.NameNotFoundException) {
+                            null
+                        } catch (_: Resources.NotFoundException) {
+                            null
+                        } catch (_: SecurityException) {
+                            null
+                        }
+                        DeviceUsageRow(usage, icon)
+                    }
+                }
+            }
+        }
+    }
+    return rows
+}
+
+@Composable
+private fun DeviceUsageCard(
+    usageState: UsageQueryState,
+    period: UsagePeriod,
+    rows: Result<List<DeviceUsageRow>>?
+) {
+    val colors = dashboardColors()
+    DashboardCard {
+        Text("이 기기의 실제 앱 사용 기록", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "최근 ${period.days}일 · Android 전면 사용 시간",
+            color = colors.muted,
+            style = MaterialTheme.typography.bodySmall
+        )
+        when (usageState) {
+            UsageQueryState.Loading -> Text("사용 기록을 조회하고 있어요.", color = colors.muted)
+            UsageQueryState.AccessDenied -> Text("위에서 사용 기록 접근 권한을 허용해 주세요.", color = colors.muted)
+            is UsageQueryState.Failed -> Text("사용 기록을 불러오지 못했어요. 위에서 새로고침해 주세요.", color = colors.urgent)
+            is UsageQueryState.Available -> {
+                val apps = rows?.getOrNull()
+                when {
+                    rows == null -> Text("사용 기록을 조회하고 있어요.", color = colors.muted)
+                    apps == null -> Text("앱 목록을 불러오지 못했어요. 위에서 새로고침해 주세요.", color = colors.urgent)
+                    apps.isEmpty() -> Text("최근 ${period.days}일 동안 표시할 앱 사용 기록이 없어요.", color = colors.muted)
+                    else -> apps.forEach { row ->
+                        val usage = row.observed
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (row.icon != null) {
+                                Image(row.icon, contentDescription = null, modifier = Modifier.size(36.dp))
+                            } else {
+                                IconBadge(DashboardGlyph.CHART, colors, 36)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    usage.app.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text("${usage.observedDays}일 이용 기록", color = colors.muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(
+                                if (usage.totalMillis < 1_000L) "1초 미만" else formatUsageDuration(usage.totalMillis),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -357,7 +496,13 @@ private fun UsageCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconBadge(DashboardGlyph.CHART, colors, 36)
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             if (!expanded && collapsedStatus != null) {
                 Text(collapsedStatus, color = colors.muted, style = MaterialTheme.typography.bodySmall)
             }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import java.io.IOException
 import java.math.BigInteger
 import java.text.NumberFormat
@@ -92,7 +93,7 @@ internal fun NaverRewardCard(
             if (enabled) {
                 Text(
                     when {
-                        !accessGranted -> "기기 설정에서 SubOptimizer의 알림 접근을 허용해 주세요."
+                        !accessGranted -> "기기 설정에서 ${stringResource(R.string.app_name)}의 알림 접근을 허용해 주세요."
                         !listenerActive -> "알림 접근 연결을 기다리고 있어요."
                         else -> "네이버·Npay 적립 알림을 기다리고 있어요."
                     },

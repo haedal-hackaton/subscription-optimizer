@@ -26,7 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
@@ -69,11 +68,12 @@ internal fun SubscriptionScreen(
     var serviceName by rememberSaveable { mutableStateOf("") }
     var selectedServiceId by rememberSaveable { mutableStateOf(initialDiscovery?.payment?.service?.id) }
     var amountText by rememberSaveable { mutableStateOf(initialDiscovery?.payment?.amountWon?.toString().orEmpty()) }
-    var dateText by rememberSaveable { mutableStateOf("") }
+    var paymentDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var cycle by rememberSaveable { mutableStateOf(BillingCycle.MONTHLY.takeIf { initialDiscovery == null }) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
-    var appMenuExpanded by remember { mutableStateOf(false) }
+    var showAppPicker by rememberSaveable { mutableStateOf(false) }
 
     val subscriptions = (savedSubscriptions as? SavedSubscriptions.Loaded)?.records.orEmpty()
     val loaded = savedSubscriptions is SavedSubscriptions.Loaded
@@ -90,8 +90,8 @@ internal fun SubscriptionScreen(
     val busy = saving || deleting
 
     val selectedService = CatalogService.fromId(selectedServiceId)
-    val appOptions = remember {
-        listOf("연결하지 않음" to null) + CatalogService.apps.map { it.displayName to it.packageName }
+    val selectedAppName = remember(context, selectedPackage) {
+        selectedPackage?.let { linkedAppDisplayName(context, it) }
     }
 
     fun resetForm() {
@@ -102,9 +102,10 @@ internal fun SubscriptionScreen(
         selectedPackage = null
         serviceName = ""
         amountText = ""
-        dateText = ""
+        paymentDate = null
+        showDatePicker = false
         cycle = BillingCycle.MONTHLY
-        appMenuExpanded = false
+        showAppPicker = false
     }
 
     fun show(destination: SubscriptionPage) {
@@ -153,6 +154,28 @@ internal fun SubscriptionScreen(
             }
             else -> cancelForm()
         }
+    }
+
+    if (page == SubscriptionPage.FORM && showDatePicker) {
+        NextPaymentDatePicker(
+            initialDate = paymentDate ?: today,
+            onSelect = {
+                paymentDate = it
+                showDatePicker = false
+                message = null
+            },
+            onDismiss = { showDatePicker = false }
+        )
+    }
+    if (page == SubscriptionPage.FORM && showAppPicker) {
+        SubscriptionAppPicker(
+            selectedPackage = selectedPackage,
+            onSelect = {
+                selectedPackage = it
+                showAppPicker = false
+            },
+            onDismiss = { showAppPicker = false }
+        )
     }
 
     SideEffect { onRegistrationVisibilityChanged(page != SubscriptionPage.LIST) }
@@ -257,7 +280,6 @@ internal fun SubscriptionScreen(
                 TextButton(
                     enabled = !busy,
                     onClick = {
-                        appMenuExpanded = false
                         pickerOpenedFromForm = true
                         show(SubscriptionPage.SERVICE_PICKER)
                     }
@@ -333,21 +355,21 @@ internal fun SubscriptionScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = dateText,
-                    onValueChange = {
-                        dateText = it
-                        message = null
-                    },
-                    label = { Text("다음 결제일") },
-                    placeholder = { Text("YYYY-MM-DD") },
-                    supportingText = {
-                        Text("예: 2026-12-01")
-                    },
-                    singleLine = true,
+                OutlinedButton(
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("다음 결제일", color = colors.muted, style = MaterialTheme.typography.labelMedium)
+                        Text(paymentDate?.toString() ?: "날짜 선택", color = colors.text)
+                    }
+                    DashboardIcon(DashboardGlyph.CALENDAR, colors.accent)
+                }
             }
         }
 
@@ -355,34 +377,11 @@ internal fun SubscriptionScreen(
             DashboardCard(modifier = Modifier.padding(bottom = 14.dp)) {
                 Text("연결 앱", style = MaterialTheme.typography.titleMedium)
 
-                Box {
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = { appMenuExpanded = true }
-                    ) {
-                        val selectedName = appOptions.firstOrNull {
-                            it.second == selectedPackage
-                        }?.first ?: selectedPackage.orEmpty()
-
-                        Text(selectedName)
-                    }
-
-                    DropdownMenu(
-                        expanded = appMenuExpanded,
-                        onDismissRequest = {
-                            appMenuExpanded = false
-                        }
-                    ) {
-                        appOptions.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.first) },
-                                onClick = {
-                                    selectedPackage = option.second
-                                    appMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { showAppPicker = true }
+                ) {
+                    Text(selectedAppName ?: "연결하지 않음")
                 }
 
                 Text(
@@ -402,11 +401,7 @@ internal fun SubscriptionScreen(
                     val name = selectedService?.displayName ?: serviceName.trim()
                     val amount = amountText.trim().toLongOrNull()
                     val billingCycle = cycle
-                    val date = try {
-                        LocalDate.parse(dateText.trim())
-                    } catch (_: DateTimeParseException) {
-                        null
-                    }
+                    val date = paymentDate
 
                     when {
                         name.isEmpty() -> {
@@ -423,8 +418,7 @@ internal fun SubscriptionScreen(
                         }
 
                         date == null -> {
-                            message =
-                                "올바른 날짜를 YYYY-MM-DD 형식으로 입력해 주세요."
+                            message = "다음 결제일을 선택해 주세요."
                         }
 
                         else -> {
@@ -677,7 +671,7 @@ internal fun SubscriptionScreen(
                                 serviceName = subscription.serviceName
                                 amountText = subscription.amountWon.toString()
                                 cycle = subscription.billingCycle
-                                dateText = subscription.nextPaymentDate.toString()
+                                paymentDate = subscription.nextPaymentDate
                                 message = null
                                 show(SubscriptionPage.FORM)
                             },

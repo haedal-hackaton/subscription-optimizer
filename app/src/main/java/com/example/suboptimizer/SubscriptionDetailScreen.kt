@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -187,7 +188,8 @@ private fun LinkedUsageCard(
             Text("내 구독의 수정에서 사용 기록을 확인할 앱을 연결할 수 있어요.", color = colors.muted)
         } else {
             var period by rememberSaveable(packageName) { mutableStateOf(UsagePeriod.WEEK) }
-            val appName = CatalogService.forPackage(packageName)?.app?.displayName ?: packageName
+            val context = LocalContext.current
+            val appName = remember(context, packageName) { linkedAppDisplayName(context, packageName) }
             Text("연결 앱 · $appName", color = colors.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (option in UsagePeriod.entries) {
