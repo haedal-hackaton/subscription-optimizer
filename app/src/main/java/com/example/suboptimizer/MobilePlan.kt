@@ -21,7 +21,9 @@ internal data class MobilePlan(
     val planName: String? = null,
     val monthlyBillWon: Long? = null,
     val operatorName: String? = null,
-    val network: MobileNetwork = MobileNetwork.UNKNOWN
+    val network: MobileNetwork = MobileNetwork.UNKNOWN,
+    val familyDiscount: FamilyDiscountSelection = FamilyDiscountSelection(),
+    val ktComparisonPlan: KtComparisonPlan? = null
 ) {
     init {
         require(monthlyBillWon == null || monthlyBillWon >= 0L)
@@ -34,7 +36,9 @@ internal data class MobilePlan(
             planName: String = "",
             monthlyBill: String = "",
             operatorName: String = "",
-            network: MobileNetwork = MobileNetwork.UNKNOWN
+            network: MobileNetwork = MobileNetwork.UNKNOWN,
+            familyDiscount: FamilyDiscountSelection = FamilyDiscountSelection(),
+            ktComparisonPlan: KtComparisonPlan? = null
         ): MobilePlan {
             val amount = monthlyBill.trim().takeIf { it.isNotEmpty() }?.let { text ->
                 require(text.all { it in '0'..'9' }) {
@@ -51,7 +55,9 @@ internal data class MobilePlan(
                 planName = planName.trim().takeIf { it.isNotEmpty() },
                 monthlyBillWon = amount,
                 operatorName = if (isMvno) operatorName.trim().takeIf { it.isNotEmpty() } else null,
-                network = if (isMvno) network else MobileNetwork.UNKNOWN
+                network = if (isMvno) network else MobileNetwork.UNKNOWN,
+                familyDiscount = familyDiscount.forCarrier(carrier),
+                ktComparisonPlan = ktComparisonPlan.takeIf { carrier == MobileCarrier.KT }
             )
         }
     }

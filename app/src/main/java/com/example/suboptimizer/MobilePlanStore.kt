@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,6 +22,11 @@ internal class MobilePlanStore(private val dataStore: DataStore<Preferences>) {
         val monthlyBillWon = longPreferencesKey("monthly_bill_won")
         val operatorName = stringPreferencesKey("operator_name")
         val network = stringPreferencesKey("network")
+        val familyBundle = stringPreferencesKey("family_bundle")
+        val familyPhones = intPreferencesKey("family_phones")
+        val familyOption = stringPreferencesKey("family_option")
+        val ktFamilyTotal = stringPreferencesKey("kt_family_total")
+        val ktComparisonPlan = stringPreferencesKey("kt_comparison_plan")
     }
 
     val plan: Flow<MobilePlan> = dataStore.data.map(::decode)
@@ -42,7 +48,16 @@ internal class MobilePlanStore(private val dataStore: DataStore<Preferences>) {
             planName = preferences[Keys.planName],
             monthlyBillWon = preferences[Keys.monthlyBillWon],
             operatorName = if (isMvno) preferences[Keys.operatorName] else null,
-            network = network ?: MobileNetwork.UNKNOWN
+            network = network ?: MobileNetwork.UNKNOWN,
+            familyDiscount = FamilyDiscountSelection(
+                bundle = FamilyBundle.entries.firstOrNull { it.name == preferences[Keys.familyBundle] } ?: FamilyBundle.UNKNOWN,
+                phones = preferences[Keys.familyPhones],
+                option = FamilyDiscountOption.entries.firstOrNull { it.name == preferences[Keys.familyOption] },
+                ktTotal = KtFamilyTotal.entries.firstOrNull { it.name == preferences[Keys.ktFamilyTotal] }
+            ).forCarrier(carrier),
+            ktComparisonPlan = if (carrier == MobileCarrier.KT) {
+                KtComparisonPlan.entries.firstOrNull { it.name == preferences[Keys.ktComparisonPlan] }
+            } else null
         )
     }
 
@@ -59,6 +74,15 @@ internal class MobilePlanStore(private val dataStore: DataStore<Preferences>) {
 
             if (plan.network == MobileNetwork.UNKNOWN) preferences.remove(Keys.network)
             else preferences[Keys.network] = plan.network.name
+
+            val family = plan.familyDiscount.forCarrier(plan.carrier)
+            if (family.bundle == FamilyBundle.UNKNOWN) preferences.remove(Keys.familyBundle)
+            else preferences[Keys.familyBundle] = family.bundle.name
+            family.phones?.let { preferences[Keys.familyPhones] = it } ?: preferences.remove(Keys.familyPhones)
+            family.option?.let { preferences[Keys.familyOption] = it.name } ?: preferences.remove(Keys.familyOption)
+            family.ktTotal?.let { preferences[Keys.ktFamilyTotal] = it.name } ?: preferences.remove(Keys.ktFamilyTotal)
+            plan.ktComparisonPlan?.takeIf { plan.carrier == MobileCarrier.KT }
+                ?.let { preferences[Keys.ktComparisonPlan] = it.name } ?: preferences.remove(Keys.ktComparisonPlan)
         }
     }
 

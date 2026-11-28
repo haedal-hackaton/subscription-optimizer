@@ -90,9 +90,23 @@ class MobilePlanTest {
         try {
             val store = open(reopenedJob)
             assertEquals(saved, store.plan.first())
-            val edited = MobilePlan.fromInput(carrier = MobileCarrier.KT, planName = "변경한 요금제")
+            val edited = MobilePlan.fromInput(
+                carrier = MobileCarrier.KT,
+                planName = "변경한 요금제",
+                familyDiscount = FamilyDiscountSelection(
+                    FamilyBundle.KT_TOTAL, option = FamilyDiscountOption.KT_BASIC, ktTotal = KtFamilyTotal.FROM_141_900
+                ),
+                ktComparisonPlan = KtComparisonPlan.BASIC_110
+            )
             store.save(edited)
             assertEquals(edited, store.plan.first())
+            val changedCarrier = MobilePlan.fromInput(
+                carrier = MobileCarrier.SKT,
+                familyDiscount = edited.familyDiscount,
+                ktComparisonPlan = edited.ktComparisonPlan
+            )
+            store.save(changedCarrier)
+            assertEquals(MobilePlan(carrier = MobileCarrier.SKT), store.plan.first())
             store.reset()
             assertEquals(MobilePlan(), store.plan.first())
         } finally {
