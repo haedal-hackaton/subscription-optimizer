@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 var detailBackPage by rememberSaveable { mutableStateOf(DashboardPage.SUBSCRIPTIONS) }
                 var mobilePlanBackPage by rememberSaveable { mutableStateOf(DashboardPage.SETTINGS) }
                 var calendarEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+                var subscriptionCalendarEpochDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
                 val subscriptionListState = rememberLazyListState()
                 var subscriptionWriteInProgress by remember { mutableStateOf(false) }
                 DisposableEffect(Unit) {
@@ -304,6 +305,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onWriteInProgressChanged = { subscriptionWriteInProgress = it },
                                         today = today,
+                                        calendarDate = LocalDate.ofEpochDay(subscriptionCalendarEpochDay),
+                                        onSelectCalendarDate = { subscriptionCalendarEpochDay = it.toEpochDay() },
                                         listState = subscriptionListState,
                                         store = store,
                                         savedSubscriptions = subscriptions,

@@ -41,6 +41,8 @@ internal fun SubscriptionScreen(
     onRegistrationVisibilityChanged: (Boolean) -> Unit,
     onWriteInProgressChanged: (Boolean) -> Unit,
     today: LocalDate,
+    calendarDate: LocalDate,
+    onSelectCalendarDate: (LocalDate) -> Unit,
     listState: LazyListState,
     store: SubscriptionStore,
     savedSubscriptions: SavedSubscriptions,
@@ -616,6 +618,9 @@ internal fun SubscriptionScreen(
                         MonthlyScheduledPaymentCard(month, moneyFormatter)
                     }
                 } else if (loaded) {
+                    paymentCalendarItems(
+                        subscriptions, today, calendarDate, moneyFormatter, onSelectCalendarDate, onOpenDetail
+                    )
                     val charges = discoverySnapshot?.reviewable(subscriptions, discoveryClock).orEmpty()
                     if (charges.isNotEmpty()) {
                         item(key = "discovery_receipt") {

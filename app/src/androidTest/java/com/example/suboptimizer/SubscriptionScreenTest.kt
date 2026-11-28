@@ -3,9 +3,14 @@ package com.example.suboptimizer
 import android.view.View
 import android.widget.DatePicker
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -46,12 +51,15 @@ class SubscriptionScreenTest {
         showScreen(listOf(netflix, yearly)) { opened = it }
 
         compose.onNodeWithText("18,000원").assertIsDisplayed()
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("월간 · 11.23"))
         compose.onNodeWithText("17,000원").assertIsDisplayed()
         compose.onNodeWithText("월간 · 11.23").assertIsDisplayed()
         compose.onNodeWithText("D-1").assertIsDisplayed()
         compose.onNodeWithText("Netflix").performClick()
         compose.runOnIdle { assertEquals(netflix.id, opened) }
 
+        list.performScrollToNode(hasContentDescription("Netflix 구독 관리"))
         compose.onNodeWithContentDescription("Netflix 구독 관리").performClick()
         compose.onNodeWithText("등록 정보 삭제").assertIsDisplayed()
         compose.onNodeWithText("수정").performClick()
@@ -148,6 +156,7 @@ class SubscriptionScreenTest {
         val selected = LocalDate.of(2027, 1, 1)
         val netflix = Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, registered)
         showScreen(listOf(netflix))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Netflix 구독 관리"))
         compose.onNodeWithContentDescription("Netflix 구독 관리").performClick()
         compose.onNodeWithText("수정").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(registered.toString()))
@@ -161,6 +170,28 @@ class SubscriptionScreenTest {
         changeCalendarDay(selected)
         onView(withId(android.R.id.button1)).perform(click())
         compose.onNodeWithText(selected.toString()).assertIsDisplayed()
+    }
+
+    @Test
+    fun subscriptionsCalendarShowsRegisteredChargesAndOpensTheSelectedSubscription() {
+        val date = today.plusDays(1)
+        val netflix = Subscription("Netflix", 17_000L, BillingCycle.MONTHLY, date)
+        val annual = Subscription("연간 구독", 12_000L, BillingCycle.YEARLY, date)
+        var openedId: String? = null
+        showScreen(listOf(netflix, annual)) { openedId = it }
+
+        val list = compose.onNode(hasScrollAction())
+        val day = "2026-11-23 · 등록 결제액 29,000원"
+        list.performScrollToNode(hasContentDescription(day))
+        compose.onNodeWithContentDescription(day).performClick()
+        val charges = "이날 등록 결제액 · 29,000원"
+        list.performScrollToNode(hasText(charges))
+        compose.onNodeWithText(charges).assertIsDisplayed()
+
+        val annualCharge = hasText("연간 구독") and hasText("연간 · 결제 예정")
+        list.performScrollToNode(annualCharge)
+        compose.onNode(annualCharge).performClick()
+        compose.runOnIdle { assertEquals(annual.id, openedId) }
     }
 
     private fun changeCalendarDay(date: LocalDate) {
@@ -212,6 +243,7 @@ class SubscriptionScreenTest {
         onOpenDetail: (String) -> Unit = {}
     ) {
         compose.setContent {
+            var calendarDate by remember { mutableStateOf(today) }
             SubOptimizerTheme {
                 SubscriptionScreen(
                     onBack = onBack,
@@ -221,6 +253,8 @@ class SubscriptionScreenTest {
                     onRegistrationVisibilityChanged = {},
                     onWriteInProgressChanged = {},
                     today = today,
+                    calendarDate = calendarDate,
+                    onSelectCalendarDate = { calendarDate = it },
                     listState = rememberLazyListState(),
                     store = SubscriptionStore(LocalContext.current),
                     savedSubscriptions = SavedSubscriptions.Loaded(records),
