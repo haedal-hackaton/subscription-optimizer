@@ -120,6 +120,14 @@ class WebHomeActivity : ComponentActivity() {
                 if (state == "active") {
                     val zone = ZoneId.systemDefault()
                     val today = LocalDate.now(zone)
+                    val periods = coupangOrderPeriods(snapshot.orders, today, zone)
+                    val windowStart = periods.first().start.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val complete = snapshot.startedAtMillis?.let { it <= windowStart } == true
+                    result.put("completePeriods", complete)
+                    if (complete) {
+                        result.put("periodCounts", org.json.JSONArray(periods.map { it.count }))
+                        result.put("declining", coupangOrderDecline(snapshot.startedAtMillis, snapshot.orders, today, zone) != null)
+                    }
                     for (days in listOf(7, 30)) {
                         val start = today.minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant().toEpochMilli()
                         val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
