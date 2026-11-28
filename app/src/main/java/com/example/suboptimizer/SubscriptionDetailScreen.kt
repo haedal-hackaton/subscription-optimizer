@@ -113,7 +113,7 @@ internal fun SubscriptionDetailScreen(
                     if (service == CatalogService.NAVER_MYBOX && myBoxStorageCard != null) {
                         item { myBoxStorageCard(subscription) }
                     }
-                    val showUsage = (!isWow && service != CatalogService.NAVER_MYBOX) || !subscription.appPackageName.isNullOrBlank()
+                    val showUsage = !isWow && (service != CatalogService.NAVER_MYBOX || !subscription.appPackageName.isNullOrBlank())
                     if (showUsage) {
                         item {
                             LinkedUsageCard(
