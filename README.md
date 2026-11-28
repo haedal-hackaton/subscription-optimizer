@@ -40,7 +40,7 @@ flowchart TB
 
 **SubscriptionGuard**는 **지출 → 이용 기록 → 결제 일정 → 절약 대안 → 혜택**을 연결해서 구독을 유지하거나 해지할 수 있도록 돕습니다.
 
-##  핵심 기능
+##  주요 기능
 <div align="center">
     
 | 기능 | 주요 내용 |
