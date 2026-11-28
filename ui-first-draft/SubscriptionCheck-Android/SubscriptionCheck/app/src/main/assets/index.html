@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>SubOptimizer</title>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>서브캐치</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f5f7fc;overflow:hidden}#screen{position:absolute;left:50%;top:50%;overflow:hidden;transform-origin:center}img,button,#game{position:absolute}img{pointer-events:none}button{background:transparent;border:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}#game{inset:0}button:focus:not(:focus-visible){outline:0}#preferences{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;background:#f5f7fc;color:#1c2e50;font:15px/1.5 system-ui,-apple-system,'Malgun Gothic',sans-serif;letter-spacing:-.025em}
 #preferences [hidden]{display:none!important}
 #preferences button{position:static;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -39,11 +39,9 @@
 html,body{height:100%;margin:0;overflow:hidden}body{font:1rem/1.45 system-ui,-apple-system,sans-serif;color:var(--navy)}
 #screen{position:relative;top:auto;left:auto;transform:none;margin:auto;width:100%;max-width:480px;height:100vh;height:var(--viewport,100dvh);display:flex;flex-direction:column;background:var(--bg);isolation:isolate}
 #screen button{font-family:inherit;touch-action:manipulation}
-.body-pane.livebox{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--gap) 12px;scroll-padding-block:12px 28px;font-size:1rem}
+.body-pane.livebox{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px var(--gap) 12px;scroll-padding-block:12px 28px;font-size:1rem}
 .flow,.flow *{min-width:0}.flow{overflow-wrap:anywhere}.flow button,.fixed-tabs button{position:static;cursor:pointer;color:inherit;font:inherit;min-height:44px}
 .flow small{display:block;color:var(--muted);font-size:.8125rem}.flow h1,.flow h2,.flow h3,.flow p{margin:0}
-.status-strip{height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-size:.75rem;font-weight:750}
-.status-strip img{width:45px;height:auto;border-radius:0}
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 0 20px;min-height:76px}.page-head h1{font-size:clamp(1.4rem,6vw,1.65rem);line-height:1.24}.page-head small{margin-top:5px}
 /* Receipt-clip wallet: one discreet interactive Easter egg on the monthly total. */
 .summary.wallet-summary{position:relative;isolation:isolate}
@@ -149,6 +147,14 @@ html,body{height:100%;margin:0;overflow:hidden}body{font:1rem/1.45 system-ui,-ap
 .days-card .days-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .days-card .days-bars i{height:8px;border-radius:2px;background:#dce3ec}
 .days-card .days-bars i.used{background:#6383ff}
+.device-usage-card .du-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.device-usage-card .du-refresh{position:static;flex:none;background:#eef2ff;color:#3559d5;border-radius:10px;padding:6px 11px;min-height:36px!important;font-size:.8rem;font-weight:650}
+.device-usage-card .du-list{display:grid;gap:6px;margin-top:8px}
+.device-usage-card .du-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #edf0f6}
+.device-usage-card .du-row:first-child{border-top:0}
+.device-usage-card .du-row img{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.device-usage-card .du-row>span{flex:1;min-width:0}
+.device-usage-card .du-row b{font-size:.88rem;white-space:nowrap}
 .flow img.wallet-mascot{display:inline-block;position:static;pointer-events:none;user-select:none;vertical-align:middle;width:30px;height:auto;border-radius:0;max-width:100%;object-fit:contain}
 .summary .home-smile{position:relative;float:right;width:clamp(40px,11.5vw,55px);margin:0 0 2px 6px;pointer-events:none}
 .flow .summary .home-smile img{width:100%;height:auto;display:block}
@@ -264,14 +270,10 @@ function savePrefs() {
   if (window.__figmaPreview) parent.postMessage({pluginMessage:{type:'save',prefs}}, '*');
 }
 const settingNotes = {
-  login:['로그인/회원가입','현재 게스트 이용 중이에요. 이 시연에는 로그인과 회원가입이 연결되어 있지 않아요.'],
-  personal:['개인정보 수정','게스트에게는 등록된 이름이나 이메일이 없어요.'],
-  usage:['앱 사용정보 접근 권한','이 화면에서 현재 허용 상태를 조회할 수 없어요. Android 설정에서 ‘사용정보 접근’을 검색해 확인하세요.'],
-  notification:['알림 권한','이 화면에서 현재 허용 상태를 조회할 수 없어요. Android 설정에서 앱의 알림 설정을 확인하세요.'],
+  usage:['앱 사용정보 접근 권한','Android 설정에서 ‘사용정보 접근’ 권한을 허용하면 실제 앱 사용 기록이 사용 분석에 반영돼요.'],
+  notification:['알림 권한','Android 설정에서 앱의 알림 권한을 확인하고 변경할 수 있어요.'],
   privacy:['개인정보 처리방침','현재 프로젝트에 연결된 개인정보 처리방침 문서가 없어요.'],
-  terms:['이용약관','현재 프로젝트에 연결된 이용약관 문서가 없어요.'],
-  logout:['로그아웃','로그아웃 안내를 확인할까요? 현재 게스트 이용 중이에요.'],
-  withdraw:['회원 탈퇴','회원 탈퇴 안내를 확인할까요? 현재 게스트 이용 중이에요.']
+  terms:['이용약관','현재 프로젝트에 연결된 이용약관 문서가 없어요.']
 };
 function prefRow(action,title,sub=''){
   return '<button class="row" data-action="'+action+'"><span>'+title+(sub?'<small class="secondary">'+sub+'</small>':'')+'</span><span class="chev" aria-hidden="true">›</span></button>';
@@ -384,10 +386,8 @@ function showPreferences(opener) {
   const panel = document.createElement('section');
   panel.id='preferences'; panel.setAttribute('aria-label','설정');
   panel.innerHTML = `<div class="heading"><button class="back" aria-label="홈으로 돌아가기">‹</button><h1>설정</h1></div>
-  <div class="scroll"><h2>내 계정</h2><div class="card"><button class="profile" data-action="login"><span class="avatar"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span><span><b>게스트 이용 중</b><span class="secondary link">로그인/회원가입</span></span></button></div>
-  <div class="card">`+prefRow('personal','개인정보 수정')+prefRow('logout','로그아웃')+prefRow('withdraw','회원 탈퇴')+
-  `</div><h2>통신사·요금제 관리</h2><div class="card">`+prefRow('mobile','통신사·요금제 관리')+
-  `</div><h2>앱 권한 관리</h2><div class="card">`+prefRow('usage','앱 사용정보 접근 권한','상태 확인 불가')+prefRow('notification','알림 권한','상태 확인 불가')+
+  <div class="scroll"><h2>통신사·요금제 관리</h2><div class="card">`+prefRow('mobile','통신사·요금제 관리')+
+  `</div><h2>앱 권한 관리</h2><div class="card">`+prefRow('usage','앱 사용정보 접근 권한',appBridge?'확인 중':'상태 확인 불가')+prefRow('notification','알림 권한',appBridge?'확인 중':'상태 확인 불가')+
   `</div>
   <h2>결제 알림 설정</h2><div class="card">`+
   [['payment','결제 예정 알림'],['saving','절약 추천 알림'],['report','월간 구독 분석 리포트 알림']].map(([key,title])=>'<button class="row" role="switch" data-switch="'+key+'">'+title+'<span class="toggle" aria-hidden="true"></span></button>').join('')+
@@ -395,18 +395,29 @@ function showPreferences(opener) {
   [['0','결제 당일'],['1','결제 1일 전'],['3','결제 3일 전']].map(([v,s])=>'<label><input type="radio" name="payday" value="'+v+'"><span>'+s+'</span></label>').join('')+
   `</div></fieldset></div><p class="hint" role="status"></p>
   <h2>구독 데이터 관리</h2><div class="card">`+prefRow('data','구독 데이터 관리','내 구독 목록 보기')+
-  `</div><h2>앱 정보</h2><div class="card"><div class="row">앱 이름<span>SubOptimizer</span></div><div class="row">앱 버전<span>1.0</span></div>`+prefRow('privacy','개인정보 처리방침')+prefRow('terms','이용약관')+
+  `</div><h2>앱 정보</h2><div class="card"><div class="row">앱 이름<span>서브캐치</span></div><div class="row">앱 버전<span>1.0</span></div>`+prefRow('privacy','개인정보 처리방침')+prefRow('terms','이용약관')+
   `</div></div><div class="shade" hidden><dialog open aria-modal="true" aria-labelledby="prefTitle"><h3 id="prefTitle"></h3><p class="message"></p><div class="actions"></div></dialog></div>`;
   const background=Array.from(screenBox.children);
   background.forEach(el=>el.inert=true);
   screenBox.append(panel);
   const back=panel.querySelector('.back'),shade=panel.querySelector('.shade');
   let dialogTrigger=null;
+  function refreshPermissions(){
+    if(!appBridge)return;
+    deviceRequest('permissions').then(res=>{
+      if(!panel.isConnected)return;
+      const uSub=panel.querySelector('[data-action="usage"] .secondary');
+      const nSub=panel.querySelector('[data-action="notification"] .secondary');
+      if(uSub)uSub.textContent=res.usageAccess?'허용됨':'허용 필요';
+      if(nSub)nSub.textContent=res.notifications?'허용됨':'허용 필요';
+    }).catch(()=>{});
+  }
+  panel.refreshPermissions=refreshPermissions;
   function sync(){
     panel.querySelectorAll('[data-switch]').forEach(b=>b.setAttribute('aria-checked',String(prefs[b.dataset.switch])));
     panel.querySelector('fieldset').disabled=!prefs.payment;
     panel.querySelectorAll('[name=payday]').forEach(r=>r.checked=r.value===prefs.day);
-    panel.querySelector('.hint').textContent=(storeAvailable || window.__figmaPreview?'이 환경에 설정을 저장해요.':'지금은 설정을 저장할 수 없어 이번 실행에만 적용돼요.')+' 결제 예정 알림 설정은 등록된 모든 구독에 적용돼요. 실제 Android 결제 알림 발송은 미구현이에요.';
+    panel.querySelector('.hint').textContent=(storeAvailable || window.__figmaPreview?'이 환경에 설정을 저장해요.':'지금은 설정을 저장할 수 없어 이번 실행에만 적용돼요.')+' 결제 예정 알림 설정은 등록된 모든 구독에 적용돼요.';
   }
   panel.refreshPrefs=sync;
   function closeNote(){
@@ -424,6 +435,8 @@ function showPreferences(opener) {
     if(b.dataset.switch){const key=b.dataset.switch;prefs[key]=!prefs[key];savePrefs();sync();return;}
     const key=b.dataset.action;if(!key)return;
     if(key==='mobile'){showMobilePlan(panel,b);return;}
+    if(key==='usage'&&appBridge){deviceRequest('settings').catch(()=>{});return;}
+    if(key==='notification'&&appBridge){deviceRequest('notificationSettings').catch(()=>{});return;}
     if(key==='data'){
       const dest=pages[page].layers.find(l=>l.name==='내 구독' && l.to);
       if(dest){panel.goBack();historyStack.push(page);page=dest.to;render();}
@@ -433,13 +446,12 @@ function showPreferences(opener) {
     shade.querySelector('h3').textContent=title;shade.querySelector('.message').textContent=message;
     const actions=shade.querySelector('.actions');actions.replaceChildren();
     function add(label,cb){const button=document.createElement('button');button.textContent=label;button.onclick=cb;actions.append(button);}
-    if(key==='logout'||key==='withdraw'){
-      add('취소',closeNote);add('안내 확인',()=>{shade.querySelector('.message').textContent=key==='logout'?'로그인된 계정이 없어 로그아웃할 필요가 없어요.':'가입된 계정이 없어 탈퇴할 계정이 없어요.';actions.replaceChildren();add('닫기',closeNote);actions.firstChild.focus();});
-    }else add('닫기',closeNote);
+    add('닫기',closeNote);
     panel.querySelector('.heading').inert=true;panel.querySelector('.scroll').inert=true;shade.hidden=false;actions.firstChild.focus();
   };
-  sync();discoverySettings(panel);back.focus();
+  sync();refreshPermissions();discoverySettings(panel);back.focus();
 }
+window.refreshPermissionStatus=()=>{document.getElementById('preferences')?.refreshPermissions?.();};
 document.addEventListener('keydown',e=>{const panel=document.getElementById('preferences');if(panel&&e.key==='Escape'){e.preventDefault();panel.goBack();}});
 
 // Amounts are stored as whole won. Annualized integer amounts are the common denominator.
@@ -456,11 +468,18 @@ for(const [name,category] of [['티빙','동영상'],['디즈니+','동영상'],
  catalogue.push({name,category,icon:catalogue.length,plan:'',evidence:null});
 }
 const customIcon=catalogue.length-1;
+const defaultPackages={0:'com.netflix.mediaclient',1:'com.google.android.youtube',2:'com.spotify.music',3:'com.coupang.mobile',4:'com.nhn.android.search',5:'com.microsoft.office.officehubrow',6:'kr.co.millie.millieshelf',7:'net.cj.cjhv.gs.tving',8:'com.disney.disneyplus',9:'com.openai.chatgpt',10:'com.google.android.apps.subscriptions.red'};
 const subscriptionKey='suboptimizer.registered.v1';
 const sampleUsage=[{minutes:{7:320,30:1200}},{minutes:{7:0,30:0}},{minutes:{7:252,30:960}},
  {note:'배송·할인 혜택 5,500원'},{note:'추가 적립 1,800P'},{note:'OneDrive 48GB'}];
 function initialRows(){
- return catalogue.slice(0,6).map((c,i)=>({id:'sample-'+i,name:c.name,icon:c.icon,category:c.category,plan:c.plan,amount:c.amount,cycle:'월간',date:c.date,usage:{source:'시연용 데이터',...sampleUsage[i]},previousAnnual:null,reviewed:false}));
+ return catalogue.slice(0,6).map((c,i)=>({id:'sample-'+i,name:c.name,icon:c.icon,category:c.category,plan:c.plan,amount:c.amount,cycle:'월간',date:c.date,appPackageName:defaultPackages[i],usage:{source:'시연용 데이터',...sampleUsage[i]},previousAnnual:null,reviewed:false}));
+}
+function withDefaultPackage(row){
+ if(row && !row.appPackageName && !row.appUnlinked && defaultPackages[row.icon]){
+  return {...row,appPackageName:defaultPackages[row.icon]};
+ }
+ return row;
 }
 function annualCost(r){return r.amount*(r.cycle==='월간'?12:1)}
 function won(v){return Math.round(v).toLocaleString('ko-KR')+'원'}
@@ -484,7 +503,7 @@ const Subscriptions=(()=>{
   }
   if(s===null)return initialRows();
   const a=JSON.parse(s);if(!Array.isArray(a)||!a.every(valid)||new Set(a.map(r=>r.id)).size!==a.length)throw Error('구독 데이터를 읽을 수 없어요.');
-  return a;
+  return a.map(withDefaultPackage);
  }
  let rows=[],fault='';
  try{rows=read()}catch(e){fault='저장된 구독 정보를 읽을 수 없어요. 브라우저 저장소를 확인해 주세요.'}
@@ -502,7 +521,7 @@ const Subscriptions=(()=>{
    change(list=>{
     const old=list.find(r=>r.id===id);if(id&&!old)throw Error('이미 삭제된 구독이에요.');
     const r={usage:null,previousAnnual:null,reviewed:false,...old,...fields,id:id||receipt?.id||(crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-'))};
-    if(!r.appPackageName)delete r.appPackageName;
+    if(!r.appPackageName){delete r.appPackageName;if(defaultPackages[r.icon])r.appUnlinked=true;}else delete r.appUnlinked;
     if(old&&annualCost(old)!==annualCost(r))r.previousAnnual=annualCost(old);
     return old?list.map(x=>x.id===id?r:x):[...list,r];
    },receipt);
@@ -529,10 +548,13 @@ const appBridge=window.SubOptimizerUsage;
 const sampleApps=[
  ['Netflix','com.netflix.mediaclient',0],['YouTube','com.google.android.youtube',1],
  ['Spotify','com.spotify.music',2],['쿠팡','com.coupang.mobile',3],
- ['네이버','com.nhn.android.search',4],['밀리의 서재','kr.co.millie.millieshelf',6]
+ ['네이버','com.nhn.android.search',4],['Microsoft 365','com.microsoft.office.officehubrow',5],
+ ['밀리의 서재','kr.co.millie.millieshelf',6],['티빙','net.cj.cjhv.gs.tving',7],
+ ['디즈니+','com.disney.disneyplus',8],['ChatGPT','com.openai.chatgpt',9],
+ ['Google One','com.google.android.apps.subscriptions.red',10]
 ].map(([name,pkg,index])=>({name,pkg,icon:serviceIcons[index]}));
-const shortStates={NotConnected:'앱 미연결',AccessDenied:'권한 없음',Loading:'조회 중',NoData:'기록 없음',Failed:'조회 실패',AppUninstalled:'앱 삭제'};
-const linkStates={none:shortStates.NotConnected,preview:'기기에서 조회',denied:shortStates.AccessDenied,loading:shortStates.Loading,empty:shortStates.NoData,failed:shortStates.Failed,removed:shortStates.AppUninstalled,unsupported:'7일만 조회 가능'};
+const shortStates={NotConnected:'앱 미연결',AccessDenied:'권한 없음',Loading:'조회 중',NoData:'기록 없음',Failed:'조회 실패',AppUninstalled:'앱 미설치'};
+const linkStates={none:shortStates.NotConnected,preview:'기기에서 조회',denied:shortStates.AccessDenied,loading:shortStates.Loading,empty:shortStates.NoData,failed:shortStates.Failed,removed:shortStates.AppUninstalled,unsupported:'조회 불가'};
 let requestId=0;
 const requests=new Map();
 window.receiveUsageReply=(id,result)=>{
@@ -551,7 +573,12 @@ function deviceRequest(method,args={}){
 }
 
 function packageLabel(pkg){return sampleApps.find(a=>a.pkg===pkg)?.name||pkg}
-function durationText(ms){return ms===0?'0분':ms<60000?'1분 미만':Math.floor(ms/60000).toLocaleString('ko-KR')+'분'}
+function durationText(ms){
+ if(ms===0)return '0분';
+ if(ms<60000)return '1분 미만';
+ const mins=Math.floor(ms/60000),h=Math.floor(mins/60),m=mins%60;
+ return h?(m?h.toLocaleString('ko-KR')+'시간 '+m+'분':h.toLocaleString('ko-KR')+'시간'):mins.toLocaleString('ko-KR')+'분';
+}
 function stateText(s){return s.state==='ok'?durationText(s.ms):linkStates[s.state]||linkStates.failed}
 function usageMarkup(r,days=7){
  return '<div class="card linked-info" data-linked="'+htmlEscape(r.id)+'" data-days="'+days+'"><strong>사용량 연결 정보</strong><small>서비스 · '+htmlEscape(r.name)+'</small><p class="linked-name"></p><p class="linked-result" role="status"></p><small class="linked-cost"></small><div class="linked-actions"></div><small>Android 앱의 전면 활성 시간 기준이에요. 백그라운드 재생과 TV·PC 이용은 제외돼요.'+
@@ -607,14 +634,14 @@ async function refreshLinks(){
   const video=new Map();
   for(const card of cards){
    const r=rows.get(card.dataset.linked);if(!r)continue;
-   const pkg=r.appPackageName,days=Number(card.dataset.days),result=pkg?(results[pkg]||{state:fallback}):{state:'none'};
-   const s=days!==7&&['ok','empty'].includes(result.state)?{...result,state:'unsupported'}:result;
+   const pkg=r.appPackageName,days=Number(card.dataset.days)||7,result=pkg?(results[pkg]||{state:fallback}):{state:'none'};
+   const s=result;
    if(r.category==='동영상'&&s.state==='ok')video.set(pkg,s.ms);
    const msg=stateText(s);
    if(card.classList.contains('linked-row')){card.querySelector('.end').textContent=msg;continue}
    card.querySelector('.linked-name').textContent=pkg?'연결된 앱 · '+(s.name||packageLabel(pkg)):'';
    card.querySelector('.linked-result').textContent=msg;
-   card.querySelector('.linked-cost').textContent=s.state==='ok'&&s.ms>0?'시간당 약 '+won(annualCost(r)/12*(7/30)/(s.ms/3600000))+' · 월 구독료의 7일분 기준':'';
+   card.querySelector('.linked-cost').textContent=s.state==='ok'&&s.ms>0?'시간당 약 '+won(annualCost(r)/12*(days/30)/(s.ms/3600000))+' · 월 구독료의 '+days+'일분 기준':'';
    const actions=card.querySelector('.linked-actions');actions.replaceChildren();
    if(s.state==='denied'||s.state==='failed'){
     const btn=document.createElement('button');btn.className='button ice';btn.textContent=s.state==='denied'?'권한 설정하기':'다시 조회';
@@ -629,7 +656,8 @@ async function refreshLinks(){
  }
  paint({},appBridge?'loading':'preview');
  if(!appBridge||!packages.length)return;
- try{const res=await deviceRequest('usage',{packages});if(generation===usageGeneration)paint(res.results,'failed')}
+ const reqDays=Number(cards[0]?.dataset.days)||7;
+ try{const res=await deviceRequest('usage',{packages,days:reqDays});if(generation===usageGeneration)paint(res.results,'failed')}
  catch{if(generation===usageGeneration)paint({},'failed')}
 }
 window.refreshDeviceLinks=refreshLinks;
@@ -669,7 +697,7 @@ function permissionNotice(){
  return '<div class="usage-permission" hidden><small>사용시간을 보려면 사용정보 접근 권한이 필요해요.</small><button type="button" class="pill">권한 설정</button></div>';
 }
 function usageValue(s){
- return s.state==='Available'?durationText(s.durationMs):shortStates[s.state]||(appBridge?'7일만 조회 가능':'기기에서 조회');
+ return s.state==='Available'?durationText(s.durationMs):shortStates[s.state]||(appBridge?'조회 중':'기기에서 조회');
 }
 function analysisDetail(r,days){
  return usageMarkup(r,days).replace('data-linked=', 'data-sub-usage=').replace('data-days=', 'data-period=');
@@ -708,9 +736,53 @@ function usageDaysContent(rows){
   return '<div class="days-row"><span class="days-name">'+htmlEscape(r.name)+(noRecord&&count===0?'<small>최근 사용 기록이 없어요</small>':'')+'</span>'+value+'</div>';
  }).join(''):'<small>등록된 구독 없음</small>');
 }
+const deviceUsageState={}, pendingDeviceUsage=new Map();
+function paintDeviceUsage(){
+ const card=screenBox.querySelector('.device-usage-card');
+ if(!card)return;
+ const days=Number(card.dataset.deviceDays)||7;
+ const st=deviceUsageState[days];
+ const head='<div class="du-head"><div><strong>이 기기의 실제 앱 사용 기록</strong><small>최근 '+days+'일 · Android 전면 사용시간</small></div>'+(appBridge?'<button type="button" class="du-refresh">새로고침</button>':'')+'</div>';
+ let body='';
+ if(!appBridge){
+  body='<small>Android 앱에서 사용정보 접근 권한을 허용하면 실제 앱 사용 기록이 표시돼요.</small>';
+ }else if(!st||st.state==='loading'){
+  body='<small>실제 앱 사용 기록을 불러오고 있어요.</small>';
+ }else if(st.state==='denied'){
+  body='<small>사용정보 접근 권한이 필요해요. 위 권한 설정 버튼을 눌러 허용해 주세요.</small>';
+ }else if(st.state==='failed'){
+  body='<small>사용 기록을 불러오지 못했어요. 새로고침을 눌러 다시 시도해 주세요.</small>';
+ }else if(!st.apps?.length){
+  body='<small>최근 '+days+'일 동안 조회된 앱 사용 기록이 없어요.</small>';
+ }else{
+  body='<div class="du-list">'+st.apps.map(a=>'<div class="du-row"><img alt="" src="'+htmlEscape(a.icon)+'"><span><strong>'+htmlEscape(a.name)+'</strong><small>'+htmlEscape(a.usedDays+'일 이용')+'</small></span><b>'+htmlEscape(durationText(a.ms))+'</b></div>').join('')+'</div>';
+ }
+ card.innerHTML=head+body;
+ const btn=card.querySelector('.du-refresh');
+ if(btn)btn.onclick=()=>refreshAnalysis(true);
+}
+function fetchDeviceUsage(days,force=false){
+ if(!appBridge)return;
+ if(!force&&pendingDeviceUsage.has(days))return pendingDeviceUsage.get(days);
+ deviceUsageState[days]={state:'loading'};
+ paintDeviceUsage();
+ const task=deviceRequest('deviceUsage',{days}).then(res=>{
+  if(pendingDeviceUsage.get(days)===task)deviceUsageState[days]=res||{state:'failed'};
+ }).catch(()=>{
+  if(pendingDeviceUsage.get(days)===task)deviceUsageState[days]={state:'failed'};
+ }).finally(()=>{
+  if(pendingDeviceUsage.get(days)===task){
+   pendingDeviceUsage.delete(days);
+   paintUsage();
+  }
+ });
+ pendingDeviceUsage.set(days,task);
+ return task;
+}
 function paintUsage(){
  const cards=screenBox.querySelectorAll('[data-sub-usage]');
- if(!cards.length&&!screenBox.querySelector('.usage-permission'))return;
+ const deviceCard=screenBox.querySelector('.device-usage-card');
+ if(!cards.length&&!screenBox.querySelector('.usage-permission')&&!deviceCard)return;
  const videos=new Map();
  let denied=false;
  for(const card of cards){
@@ -724,11 +796,12 @@ function paintUsage(){
    card.querySelector('.linked-name').textContent=r.appPackageName?'연결된 앱 · '+(s.appName||packageLabel(r.appPackageName)):'';
    card.querySelector('.linked-result').textContent=msg;
    card.querySelector('.linked-cost').textContent=ok&&s.durationMs>0?'시간당 약 '+won(annualCost(r)/12*(days/30)/(s.durationMs/3600000))+' · 월 구독료의 '+days+'일분 기준':'';
-   const actions=card.querySelector('.linked-actions');
-   if(s.state==='Failed'&&!actions.firstElementChild){
+   const actions=card.querySelector('.linked-actions');actions.replaceChildren();
+   if(s.state==='Failed'){
     const retry=document.createElement('button');retry.className='button ice';retry.textContent='다시 조회';
     retry.onclick=()=>{queryRow(r,days);paintUsage()};actions.append(retry);
-   }else if(s.state!=='Failed')actions.replaceChildren();
+   }
+   if(!r.appPackageName||s.state==='AppUninstalled')actions.insertAdjacentHTML('beforeend',button(r.appPackageName?'앱 변경하기':'앱 연결하기',route('edit',r.id),'ice'));
   }
   if(ok&&r.category==='동영상')videos.set(r.appPackageName,s);
  }
@@ -736,6 +809,11 @@ function paintUsage(){
  if(graph){
   graph.innerHTML=usageDaysContent(Subscriptions.rows);
   denied ||= Subscriptions.rows.some(r=>resultFor(r,7).state==='AccessDenied');
+ }
+ if(deviceCard){
+  const dDays=Number(deviceCard.dataset.deviceDays)||7;
+  denied ||= deviceUsageState[dDays]?.state==='denied';
+  paintDeviceUsage();
  }
  const banner=screenBox.querySelector('.usage-permission');
  if(banner){
@@ -753,9 +831,9 @@ function paintUsage(){
 function queryRow(r,days,batch){
  const key=usageKey(r,days);
  if(pendingUsage.has(key))return pendingUsage.get(key);
- if(!appBridge||!r.appPackageName||days!==7)return;
+ if(!appBridge||!r.appPackageName||(days!==7&&days!==30))return;
  putUsage(r,days,{state:'Loading'});
- const query=(batch||deviceRequest('usage',{packages:[r.appPackageName]})).then(response=>{
+ const query=(batch||deviceRequest('usage',{packages:[r.appPackageName],days})).then(response=>{
    const raw=response.results?.[r.appPackageName];
    if(raw?.state==='ok'&&Number.isSafeInteger(raw.ms)&&raw.ms>=0)
     return {state:'Available',source:'android',usedDays:countUsageDays(raw),periodEnd:raw.periodEnd,durationMs:raw.ms,appName:raw.name,queriedAt:new Date().toISOString()};
@@ -766,21 +844,37 @@ function queryRow(r,days,batch){
   .finally(()=>{if(pendingUsage.get(key)===task){pendingUsage.delete(key);paintUsage()}});
  pendingUsage.set(key,task);return task;
 }
-function refreshAnalysis(){
+function refreshAnalysis(force=false){
  const cards=screenBox.querySelectorAll('[data-sub-usage]');
- if(!cards.length)return refreshLinks();
+ const deviceCard=screenBox.querySelector('.device-usage-card');
+ if(!cards.length&&!deviceCard)return refreshLinks();
  if(appBridge){
-  const targets=Array.from(cards,el=>({days:screenBox.querySelector('.days-card')?7:Number(el.dataset.period),row:Subscriptions.rows.find(r=>r.id===el.dataset.subUsage)}))
-   .filter(({days,row})=>days===7&&row?.appPackageName&&!pendingUsage.has(usageKey(row,days)));
-  if(targets.length){
-   const packages=[...new Set(targets.map(({row})=>row.appPackageName))];
-   const batch=deviceRequest('usage',{packages});
-   for(const {row,days} of targets)queryRow(row,days,batch);
+  if(force){pendingUsage.clear();pendingDeviceUsage.clear();}
+  const byDays=new Map();
+  const enqueue=(row,days)=>{
+   if(!row?.appPackageName||(days!==7&&days!==30))return;
+   if(pendingUsage.has(usageKey(row,days)))return;
+   if(!byDays.has(days))byDays.set(days,[]);
+   const list=byDays.get(days);
+   if(!list.some(x=>x.id===row.id))list.push(row);
+  };
+  for(const el of cards){
+   const row=Subscriptions.rows.find(r=>r.id===el.dataset.subUsage);
+   enqueue(row,Number(el.dataset.period)||7);
   }
+  if(screenBox.querySelector('.days-card')){
+   for(const row of Subscriptions.rows)enqueue(row,7);
+  }
+  for(const [days,rows] of byDays){
+   const packages=[...new Set(rows.map(r=>r.appPackageName))];
+   const batch=deviceRequest('usage',{packages,days});
+   for(const row of rows)queryRow(row,days,batch);
+  }
+  if(deviceCard)fetchDeviceUsage(Number(deviceCard.dataset.deviceDays)||7,force);
  }
  paintUsage();
 }
-window.refreshDeviceLinks=refreshAnalysis;
+window.refreshDeviceLinks=()=>refreshAnalysis(true);
 function route(kind,id){return 'live/'+kind+'/'+id}
 function template(key){
  if(key.startsWith('pick-extra-'))return '24-2';
@@ -838,7 +932,7 @@ function analysisView(days){
  const {active,total}=summary();const ordered=active.slice().sort((a,b)=>annualCost(b)-annualCost(a));const colors=['#405fff','#859aff','#39b8af','#f2bd55','#a98de5','#8b9eb4','#5788e9'];let at=0;
  const stops=ordered.map((r,i)=>{const before=at;at+=total?annualCost(r)/total*100:0;return colors[i%7]+' '+before+'% '+at+'%'}).join(',');
  const chart='<div class="card"><strong>월간 구독 지출 비중</strong><div class="align" style="margin-top:8px"><div class="ring" style="background:'+(total?'conic-gradient('+stops+')':'#e9edf7')+'"><b>월 환산</b></div><div style="max-height:99px;overflow:auto">'+ordered.map((r,i)=>'<small><b style="color:'+colors[i%7]+'">●</b> '+htmlEscape(r.name)+' · '+(total?(annualCost(r)/total*100).toFixed(1):0)+'%</small>').join('')+'</div></div></div>';
- box([16,185,358,670],permissionNotice()+'<div class="card dark days-card">'+usageDaysContent(active)+'</div>'+chart+'<h3>서비스별 사용 지표</h3>'+active.map(r=>textRow(r.name,won(annualCost(r)/12)+'/월',usageValue(resultFor(r,days)),route('usage',r.id),icon(r)).replace('class="row"','class="row linked-row" data-period="'+days+'" data-sub-usage="'+htmlEscape(r.id)+'"')).join('')+'<div class="card"><strong>동영상 앱 사용 비중</strong><small class="linked-share"></small></div>'+button('구독료 대비 이용 점검',advicePage,'ice'));
+ box([16,185,358,670],permissionNotice()+'<div class="card dark days-card">'+usageDaysContent(active)+'</div>'+chart+'<h3>서비스별 사용 지표</h3>'+active.map(r=>textRow(r.name,won(annualCost(r)/12)+'/월',usageValue(resultFor(r,days)),route('usage',r.id),icon(r)).replace('class="row"','class="row linked-row" data-period="'+days+'" data-sub-usage="'+htmlEscape(r.id)+'"')).join('')+'<div class="card device-usage-card" data-device-days="'+days+'"></div><div class="card"><strong>동영상 앱 사용 비중</strong><small class="linked-share"></small></div>'+button('구독료 대비 이용 점검',advicePage,'ice'));
 }
 // Simulation choices are separate from the registered subscriptions.
 const comparisonKey='suboptimizer.comparison.v1';
@@ -1108,7 +1202,7 @@ function formView(r,index,receipt){
  if(receipt){inputs.amount.value=receipt.amount??'';inputs.cycle.value=''}
  const displayedDate=r?nextDue(r):undefined;
  if(displayedDate)inputs.date.value=displayedDate;
- const linkedPackage=editLink(form,r?.appPackageName);
+ const linkedPackage=editLink(form,isEdit?r.appPackageName:(defaultPackages[index]||null));
  form.oninput=e=>{e.target.removeAttribute('aria-invalid');f.querySelector('.formError').textContent=''};
  bindSave(form,()=>{try{
   const error=f.querySelector('.formError');
@@ -1424,7 +1518,6 @@ function render(){
  cleanChoices();
  stop();referenceObserver?.disconnect();screenBox.replaceChildren();fit();
  bodyPane=document.createElement('div');bodyPane.className='body-pane livebox';screenBox.append(bodyPane);
- const status=document.createElement('div');status.className='status-strip';status.innerHTML='<span>9:41</span>'+artwork('signal');bodyPane.append(status);
  const outer=bodyPane;bodyPane=document.createElement('article');bodyPane.className='flow';outer.append(bodyPane);
  if(page===homePage)responsiveHome();
  else if(page===tabList)responsiveList();
@@ -1435,7 +1528,7 @@ function render(){
  }else if(page===advicePage||page==='24-52'){bodyPane.innerHTML=pageHead('절약 추천','구독과 통신 요금을 함께 절약해보세요','<div class="tools"><button id="ad-gear" aria-label="설정">'+artwork('gear')+'</button><button aria-label="구독 추가" data-act="24-2">'+artwork('plus')+'</button></div>');bodyPane.querySelector('#ad-gear').onclick=e=>showPreferences(e.currentTarget);adviceView()}
  else if(page.startsWith('live/'))refreshLive();
  else if(referenceCards[page])evidenceCard();
- else {status.remove();outer.classList.add('reference');renderReference()}
+ else {outer.classList.add('reference');renderReference()}
  renderNav();fit();refreshAnalysis();paintDiscovery();
  if(Subscriptions.fault)bodyPane.prepend(Object.assign(document.createElement('p'),{textContent:Subscriptions.fault}));
 }
